@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Departmental Activity Selection</title>
+
+   <style>
+    body {
+        font-family: "Segoe UI", Arial, sans-serif;
+        padding: 15px;
+        color: #333333;
+        background-color: #ffffff;
+        font-size: 14px;
+    }
+
+    .form-container {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+    }
+
+    /* Fix: now matches the side-by-side label/control layout used
+       on the CS/UP/SSC Activity panels (label left, control right),
+       instead of stacking the label above the select on its own line. */
+    .grid-field {
+        display: grid;
+        grid-template-columns: 215px minmax(0, 1fr);
+        align-items: center;
+        gap: 15px;
+        width: 100%;
+    }
+
+    label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #333333;
+    }
+
+    select {
+        width: 100%;
+        height: 40px;
+        padding: 8px 12px;
+        box-sizing: border-box;
+        background-color: #f3f3f3;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        color: #333333;
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 14px;
+        outline: none;
+    }
+
+    select:hover {
+        background-color: #eeeeee;
+    }
+
+    select:focus {
+        background-color: #ffffff;
+        border: 1px solid #0078d4;
+    }
+
+    select:disabled {
+        background-color: #f3f3f3;
+        color: #888888;
+        cursor: not-allowed;
+    }
+
+    #message {
+        margin-top: 12px;
+        font-size: 13px;
+        white-space: pre-wrap;
+    }
+
+    button {
+        background-color: #0078d4;
+        color: #ffffff;
+        border: none;
+        border-radius: 4px;
+        padding: 8px 20px;
+        font-size: 13px;
+        cursor: pointer;
+        margin-top: 8px;
+    }
+
+    button:hover {
+        background-color: #106ebe;
+    }
+
+    #retryButton {
+        display: none;
+    }
+
+    @media screen and (max-width: 600px) {
+        body {
+            padding: 10px;
+        }
+
+        .grid-field {
+            grid-template-columns: 1fr;
+            gap: 6px;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+    <div class="form-container">
+
+        <div class="grid-field">
+            <label for="activity">Departmental Activity</label>
+
+            <select id="activity"  disabled>
+                <option value="">Loading Activities...</option>
+            </select>
+        </div>
+
+    </div>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <button
+        type="button"
+        id="retryButton"
+        onclick="loadActivities()">
+        Retry Loading Activities
+    </button>
+
+    <script type="text/javascript">
+
+        "use strict";
+
+        // =====================================================
+        // CONFIGURATION
+        // =====================================================
+
+        var CONFIG = {
+            xrmRetryAttempts: 10,
+            xrmRetryDelayMs: 300
+        };
+
+        // Prevent duplicate initialization
+        var departmentalActivityInitialized = false;
+        var isLoadingActivities = false;
+
+        // =====================================================
+        // HOST FORM CONTEXT
+        //
+        // Fix: Xrm.Page is deprecated by Microsoft. The recommended
+        // replacement pattern for an HTML web resource embedded in an
+        // IFRAME control is for the HOST FORM to explicitly pass its
+        // formContext down into this web resource (e.g. from the
+        // Email form's OnLoad handler, via getContentWindow().then()),
+        // rather than this script reaching up via Xrm.Page.
+        //
+        // The host form should call:
+        //     contentWindow.setHostFormContext(formContext);
+        //
+        // window.parent.Xrm.Page is kept ONLY as a deprecated fallback
+        // in case the host form hasn't been updated yet, so nothing
+        // breaks during rollout. A console warning is logged whenever
+        // the fallback is used, to make migration gaps visible.
+        // =====================================================
+
+        var hostFormContext = null;
+
+        window.setHostFormContext = function (formContext) {
+
+            if (!formContext) {
+                console.warn(
+                    "setHostFormContext was called with an empty formContext."
+                );
+                return;
+            }
+
+            hostFormContext = formContext;
+
+            console.info(
+                "Departmental Activity Selection: host formContext received from parent form."
+            );
+        };
+
+        function getHostFormContext() {
+
+            if (hostFormContext) {
+                return hostFormContext;
+            }
+
+            // Deprecated fallback — remove once the host Email form
+            // has been updated to call setHostFormContext() on load.
+            try {
+
+                if (
+                    window.parent &&
+                    window.parent.Xrm &&
+                    window.parent.Xrm.Page
+                ) {
+
+                    console.warn(
+                        "Falling back to deprecated Xrm.Page. " +
+                        "Update the host form to call " +
+                        "setHostFormContext(formContext) instead."
+                    );
+
+                    return window.parent.Xrm.Page;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access the deprecated Xrm.Page fallback.",
+                    error
+                );
+
+            }
+
+            return null;
+        }
+
+
+        // Normalize GUID by removing braces and converting to lowercase
+        function normalizeGuid(id) {
+
+            if (!id || typeof id !== "string") {
+                return "";
+            }
+
+            return id.replace(/[{}]/g, "").toLowerCase();
+        }
+
+
+        // =====================================================
+        // GET XRM (with retry/backoff)
+        //
+        // Used for Xrm.Utility / Xrm.WebApi calls, which are
+        // NOT deprecated and are unrelated to Xrm.Page.
+        // =====================================================
+
+        function tryGetXrmOnce() {
+
+            try {
+                if (window.parent && window.parent.Xrm) {
+                    return window.parent.Xrm;
+                }
+            } catch (error) {
+                console.warn("Unable to access Xrm through parent window.", error);
+            }
+
+            try {
+                if (window.top && window.top.Xrm) {
+                    return window.top.Xrm;
+                }
+            } catch (error) {
+                console.warn("Unable to access Xrm through top window.", error);
+            }
+
+            try {
+                if (window.Xrm) {
+                    return window.Xrm;
+                }
+            } catch (error) {
+                console.warn("Unable to access Xrm through current window.", error);
+            }
+
+            return null;
+        }
+
+        function getXrmWithRetry(maxAttempts, delayMs) {
+
+            return new Promise(function (resolve, reject) {
+
+                var attempt = 0;
+
+                function tryOnce() {
+
+                    var xrm = tryGetXrmOnce();
+
+                    if (xrm) {
+                        resolve(xrm);
+                        return;
+                    }
+
+                    attempt++;
+
+                    if (attempt >= maxAttempts) {
+
+                        reject(
+                            new Error(
+                                "Dataverse Xrm context is unavailable."
+                            )
+                        );
+
+                        return;
+                    }
+
+                    setTimeout(tryOnce, delayMs);
+                }
+
+                tryOnce();
+            });
+        }
+
+
+        // =====================================================
+        // DISPLAY MESSAGES
+        // =====================================================
+
+        function showMessage(message, isError) {
+
+            var messageElement =
+                document.getElementById("message");
+
+            if (!messageElement) {
+                return;
+            }
+
+            messageElement.textContent = message || "";
+
+            messageElement.style.color =
+                isError ? "#d13438" : "#107c10";
+        }
+
+
+        // Log detailed Web API errors
+        function logWebApiError(operation, error) {
+
+            console.error(operation, {
+                message: error && error.message
+                    ? error.message
+                    : "Unknown error",
+
+                errorCode: error && error.errorCode
+                    ? error.errorCode
+                    : null,
+
+                code: error && error.code
+                    ? error.code
+                    : null,
+
+                rawError: error
+            });
+        }
+
+
+        // Get Departmental Activity Type based on logged-in user
+        async function getUserActivityTypeId() {
+
+            var Xrm = await getXrmWithRetry(
+                CONFIG.xrmRetryAttempts,
+                CONFIG.xrmRetryDelayMs
+            );
+
+            // Step 1: Get logged-in user ID
+            var userId = Xrm.Utility.getGlobalContext()
+                .userSettings.userId;
+
+            userId = normalizeGuid(userId);
+
+            if (!userId) {
+                throw new Error(
+                    "Unable to identify the logged-in user."
+                );
+            }
+
+            console.log(
+                "Logged-in User ID:",
+                userId
+            );
+
+
+            // Step 2: Retrieve user's Department
+            // User lookup logical name: cmc_departmentid
+
+            var userRecord = await Xrm.WebApi.retrieveRecord(
+                "systemuser",
+                userId,
+                "?$select=_cmc_departmentid_value"
+            );
+
+            var departmentId =
+                userRecord._cmc_departmentid_value;
+
+            console.log(
+                "User Department ID:",
+                departmentId
+            );
+
+            if (!departmentId) {
+
+    console.warn(
+        "No Department is assigned to the logged-in user."
+    );
+
+    showMessage(
+        "No Department is assigned to your user account. Please contact your Administrator.",
+        true
+    );
+
+    return null;
+}
+
+
+            // Step 3: Retrieve Department's Departmental Activity Type
+            // Department lookup logical name:
+            // ecpi_departmentalactivitytype
+
+            var departmentRecord = await Xrm.WebApi.retrieveRecord(
+                "cmc_department",
+                normalizeGuid(departmentId),
+                "?$select=_ecpi_departmentalactivitytype_value"
+            );
+
+            var activityTypeId =
+                departmentRecord._ecpi_departmentalactivitytype_value;
+
+            console.log(
+                "Departmental Activity Type ID:",
+                activityTypeId
+            );
+
+            if (!activityTypeId) {
+
+                console.warn(
+                    "No Departmental Activity Type is mapped to this Department."
+                );
+
+                return null;
+            }
+
+            return normalizeGuid(activityTypeId);
+        }
+
+
+        // Load all Departmental Activity Types
+        async function loadActivities() {
+
+            if (isLoadingActivities) {
+                return;
+            }
+
+            isLoadingActivities = true;
+
+            var dropdown = document.getElementById("activity");
+
+            var retryButton =
+                document.getElementById("retryButton");
+
+            retryButton.style.display = "none";
+
+            if (!dropdown) {
+
+                console.error(
+                    "Departmental Activity dropdown was not found."
+                );
+
+                isLoadingActivities = false;
+
+                return;
+            }
+
+            dropdown.disabled = true;
+
+            dropdown.innerHTML =
+                '<option value="">Loading Activities...</option>';
+
+            showMessage("Loading Departmental Activities...", false);
+
+            try {
+
+                var Xrm = await getXrmWithRetry(
+                    CONFIG.xrmRetryAttempts,
+                    CONFIG.xrmRetryDelayMs
+                );
+
+                // Original activity type retrieval logic
+                var result = await Xrm.WebApi.retrieveMultipleRecords(
+                    "ecpi_departmentalactivitytype",
+                    "?$select=ecpi_departmentalactivitytypeid,ecpi_name&$orderby=ecpi_name asc"
+                );
+
+                dropdown.innerHTML =
+                    '<option value="">Select Departmental Activity</option>';
+
+                if (!result || !Array.isArray(result.entities)) {
+
+                    throw new Error(
+                        "Invalid response received while loading Departmental Activities."
+                    );
+                }
+
+                if (result.entities.length === 0) {
+
+                    dropdown.innerHTML =
+                        '<option value="">No Activities Found</option>';
+
+                    dropdown.disabled = true;
+
+                    console.warn(
+                        "No Departmental Activity Type records were found."
+                    );
+
+                    showMessage(
+                        "No Departmental Activity options were found.",
+                        false
+                    );
+
+                    return;
+                }
+
+
+                // Populate dropdown
+                result.entities.forEach(function (record) {
+
+                    if (
+                        !record.ecpi_departmentalactivitytypeid ||
+                        !record.ecpi_name
+                    ) {
+
+                        console.warn(
+                            "Skipping an Activity Type record with missing ID or name.",
+                            record
+                        );
+
+                        return;
+                    }
+
+                    var option = document.createElement("option");
+
+                    option.value = normalizeGuid(
+                        record.ecpi_departmentalactivitytypeid
+                    );
+
+                    option.text = record.ecpi_name;
+
+                    option.setAttribute(
+                        "data-name",
+                        record.ecpi_name
+                    );
+
+                    dropdown.appendChild(option);
+
+                });
+
+
+                if (dropdown.options.length <= 1) {
+
+                    dropdown.innerHTML =
+                        '<option value="">No Activities Found</option>';
+
+                    dropdown.disabled = true;
+
+                    showMessage(
+                        "No Departmental Activity options were found.",
+                        false
+                    );
+
+                    return;
+                }
+
+                // Enable dropdown after successful loading
+                dropdown.disabled = true;
+
+                showMessage("", false);
+
+                console.log(
+                    "Departmental Activities loaded successfully. Total:",
+                    dropdown.options.length - 1
+                );
+
+
+                // Step 4: Automatically select Activity Type
+                // based on logged-in user's Department
+
+                try {
+
+                    var activityTypeId =
+                        await getUserActivityTypeId();
+
+                    if (!activityTypeId) {
+
+                        console.warn(
+                            "Automatic selection skipped. User Department or Activity Type mapping is missing."
+                        );
+
+                        return;
+                    }
+
+
+                    // Do not override a selection made manually
+                    // while the user mapping request was running
+
+                    if (dropdown.value) {
+
+                        console.log(
+                            "A Departmental Activity has already been selected. Automatic selection skipped."
+                        );
+
+                        return;
+                    }
+
+
+                    // Find matching Activity Type in dropdown
+                    var matchingOption = Array.from(
+                        dropdown.options
+                    ).find(function (option) {
+
+                        return normalizeGuid(option.value) ===
+                            activityTypeId;
+
+                    });
+
+
+                    if (matchingOption) {
+
+                        dropdown.value = matchingOption.value;
+
+                        console.log(
+                            "Automatically selected Activity:",
+                            matchingOption.text
+                        );
+
+                        // Call existing selection functionality
+                        activityChanged();
+
+                    } else {
+
+                        console.warn(
+                            "The user's Departmental Activity Type was not found in the loaded dropdown.",
+                            activityTypeId
+                        );
+
+                    }
+
+                } catch (selectionError) {
+
+                    // Automatic selection error must not
+                    // disable the successfully loaded dropdown
+
+                    logWebApiError(
+                        "Error loading or selecting Departmental Activity Type:",
+                        selectionError
+                    );
+
+                    console.warn(
+                        "The dropdown is available for manual selection."
+                    );
+                }
+
+            } catch (error) {
+
+                // Handle actual dropdown loading failures
+
+                logWebApiError(
+                    "Error loading Departmental Activities:",
+                    error
+                );
+
+                dropdown.innerHTML =
+                    '<option value="">Error Loading Activities</option>';
+
+                dropdown.disabled = true;
+
+                retryButton.style.display = "inline-block";
+
+                showMessage(
+                    "Unable to load Departmental Activities: " +
+                    (error && error.message ? error.message : "Unknown error"),
+                    true
+                );
+
+            } finally {
+
+                isLoadingActivities = false;
+
+            }
+        }
+
+
+        // Existing activity selection functionality
+        function activityChanged() {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown) {
+                console.error(
+                    "Departmental Activity dropdown was not found."
+                );
+                return;
+            }
+
+            var selectedOption =
+                dropdown.options[dropdown.selectedIndex];
+
+            if (!selectedOption || !selectedOption.value) {
+
+                hideAllActivityViews();
+
+                return;
+            }
+
+            var activityName = selectedOption
+                .getAttribute("data-name");
+
+            if (!activityName) {
+
+                hideAllActivityViews();
+
+                return;
+            }
+
+            activityName = activityName.toLowerCase().trim();
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                if (!formContext) {
+
+                    throw new Error(
+                        "Email form context is not available."
+                    );
+                }
+
+                // Hide all activity views first
+                hideAllActivityViews();
+
+
+                // Show corresponding activity view
+                var controlName = null;
+
+                if (activityName === "cs activity") {
+
+                    controlName = "WebResource_CSActivityView";
+
+                } else if (activityName === "up activity") {
+
+                    controlName = "WebResource_UPActivityView";
+
+                } else if (activityName === "ssc activity") {
+
+                    controlName = "WebResource_SSCActivityView";
+
+                }else if (activityName === "financial aid activity") {
+
+                    controlName = "WebResource_FinancialAidView";
+
+                }
+
+                if (controlName) {
+
+                    var control = formContext.getControl(controlName);
+
+                    if (control) {
+
+                        control.setVisible(true);
+
+                    } else {
+
+                        console.warn(
+                            "Activity web resource control was not found:",
+                            controlName
+                        );
+
+                    }
+                }
+
+            } catch (error) {
+
+                logWebApiError(
+                    "Error changing Departmental Activity view:",
+                    error
+                );
+
+                showMessage(
+                    "Unable to switch Activity view: " +
+                    (error && error.message ? error.message : "Unknown error"),
+                    true
+                );
+            }
+        }
+
+
+        // Existing function to hide all activity views
+        function hideAllActivityViews() {
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                if (!formContext) {
+                    return;
+                }
+
+                var controlNames = [
+                    "WebResource_CSActivityView",
+                    "WebResource_UPActivityView",
+                    "WebResource_SSCActivityView",
+					"WebResource_FinancialAidView"
+                ];
+
+                controlNames.forEach(function (controlName) {
+
+                    var control = formContext.getControl(controlName);
+
+                    if (control) {
+
+                        control.setVisible(false);
+
+                    }
+
+                });
+
+            } catch (error) {
+
+                logWebApiError(
+                    "Error hiding Departmental Activity views:",
+                    error
+                );
+            }
+        }
+
+
+        // Existing function to get selected Activity
+        window.getSelectedActivity = function () {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown || dropdown.selectedIndex < 0) {
+                return null;
+            }
+
+            var selectedOption =
+                dropdown.options[dropdown.selectedIndex];
+
+            if (!selectedOption) {
+                return null;
+            }
+
+            var activityName = selectedOption
+                .getAttribute("data-name");
+
+            if (!activityName) {
+                return null;
+            }
+
+            activityName = activityName.toLowerCase().trim();
+
+            if (activityName === "cs activity") {
+                return "CS";
+            }
+
+            if (activityName === "up activity") {
+                return "UP";
+            }
+
+            if (activityName === "ssc activity") {
+                return "SSC";
+            }
+			
+			if (activityName === "financial aid activity") {
+                return "Financial Aid";
+}
+
+            return null;
+        };
+
+
+        // Existing function to get selected Activity Type ID
+        window.getSelectedActivityId = function () {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown) {
+                return null;
+            }
+
+            return dropdown.value || null;
+        };
+
+
+        // =====================================================
+        // INITIALIZE
+        // =====================================================
+
+        function initializeDepartmentalActivitySelection() {
+
+            if (departmentalActivityInitialized) {
+                return;
+            }
+
+            departmentalActivityInitialized = true;
+
+            hideAllActivityViews();
+
+            loadActivities();
+        }
+
+        initializeDepartmentalActivitySelection();
+
+        window.onload = function () {
+            initializeDepartmentalActivitySelection();
+        };
+
+    </script>
+
+</body>
+</html>

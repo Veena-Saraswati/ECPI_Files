@@ -1,0 +1,2948 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>CS Activity</title>
+
+    <style>
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            padding: 15px;
+            color: #333;
+            background-color: #ffffff;
+            font-size: 14px;
+        }
+
+        h3 {
+            font-size: 18px;
+            font-weight: 600;
+            margin: 5px 0 20px 0;
+        }
+
+        .form-container {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            width: 100%;
+        }
+
+        .field {
+            display: grid;
+            grid-template-columns: 215px minmax(0, 1fr);
+            align-items: start;
+            gap: 15px;
+            width: 100%;
+        }
+
+        .field > label {
+            padding-top: 10px;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: 400;
+            color: #333333;
+        }
+
+        input,
+        select {
+            width: 100%;
+            height: 40px;
+            padding: 8px 12px;
+            box-sizing: border-box;
+            background-color: #f3f3f3;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            color: #333333;
+            font-family: "Segoe UI", Arial, sans-serif;
+            font-size: 14px;
+            outline: none;
+        }
+
+        input:hover,
+        select:hover {
+            background-color: #eeeeee;
+        }
+
+        input:focus,
+        select:focus {
+            background-color: #ffffff;
+            border: 1px solid #0078d4;
+        }
+
+        input:disabled,
+        select:disabled {
+            background-color: #f3f3f3;
+            color: #888888;
+            cursor: not-allowed;
+        }
+
+        .multi-select-container {
+            position: relative;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .multi-select-box {
+            width: 100%;
+            min-height: 40px;
+            box-sizing: border-box;
+            background-color: #ffffff;
+            border: 1px solid #c8c8c8;
+            border-radius: 2px;
+            padding: 4px 30px 4px 6px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            cursor: text;
+            position: relative;
+        }
+
+        .multi-select-box:hover {
+            border-color: #0078d4;
+        }
+
+        .multi-select-box.open,
+        .multi-select-box:focus-within {
+            border-color: #0078d4;
+            box-shadow: 0 0 0 1px #0078d4;
+        }
+
+        .multi-select-box.disabled {
+            background-color: #f3f3f3;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: #f0f0f0;
+            border-radius: 2px;
+            padding: 4px 6px 4px 10px;
+            font-size: 13px;
+            color: #333333;
+            line-height: 18px;
+            white-space: nowrap;
+        }
+
+        .chip-remove {
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            color: #555555;
+            line-height: 1;
+            padding: 0 2px;
+        }
+
+        .chip-remove:hover {
+            color: #d13438;
+        }
+
+        .chip-remove:focus {
+            outline: 2px solid #0078d4;
+            outline-offset: 1px;
+            border-radius: 2px;
+        }
+
+        .multi-select-search {
+            flex: 1 1 120px;
+            min-width: 80px;
+            border: none;
+            outline: none;
+            background: transparent;
+            font-size: 14px;
+            font-family: "Segoe UI", Arial, sans-serif;
+            color: #333333;
+            height: 28px;
+            padding: 0 2px;
+        }
+
+        .multi-select-search::placeholder {
+            color: #767676;
+        }
+
+        .multi-select-box::after {
+            content: "";
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            width: 8px;
+            height: 8px;
+            border-right: 2px solid #555555;
+            border-bottom: 2px solid #555555;
+            transform: translateY(-65%) rotate(45deg);
+            pointer-events: none;
+        }
+
+        .multi-select-box.open::after {
+            transform: translateY(-35%) rotate(225deg);
+        }
+
+        .multi-select-options {
+            display: none;
+            position: absolute;
+            top: calc(100% + 2px);
+            left: 0;
+            width: 100%;
+            max-height: 240px;
+            overflow-y: auto;
+            box-sizing: border-box;
+            background-color: #ffffff;
+            border: 1px solid #c8c8c8;
+            border-radius: 2px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+        }
+
+        .multi-select-options.open {
+            display: block;
+        }
+
+        .audience-option {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 12px;
+            cursor: pointer;
+        }
+
+        .audience-option:hover,
+        .audience-option.active {
+            background-color: #f3f3f3;
+        }
+
+        .audience-option.selected {
+            background-color: #eaeaea;
+        }
+
+        .audience-option.selected.active {
+            background-color: #e2e2e2;
+        }
+
+        .audience-option-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .audience-option input[type="checkbox"],
+        .audience-option label {
+            pointer-events: none;
+        }
+
+        .audience-option input[type="checkbox"] {
+            flex: 0 0 16px;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            padding: 0;
+        }
+
+        .audience-option label {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .select-all-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #e1e1e1;
+            font-weight: 400;
+        }
+
+        .select-all-row:hover,
+        .select-all-row.active {
+            background-color: #f3f3f3;
+        }
+
+        .select-all-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .select-all-row input[type="checkbox"],
+        .select-all-row span.select-all-text {
+            pointer-events: none;
+        }
+
+        .select-all-row input[type="checkbox"] {
+            flex: 0 0 16px;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+        }
+
+        .item-count {
+            color: #666666;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .multi-select-message {
+            padding: 10px 12px;
+            color: #666666;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .actions {
+            margin-top: 20px;
+            padding-left: 230px;
+        }
+
+        button.primary-action {
+            background-color: #0078d4;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 24px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button.primary-action:hover {
+            background-color: #106ebe;
+        }
+
+        button.primary-action:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #message {
+            margin-top: 15px;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+            .field {
+                grid-template-columns: 1fr;
+                gap: 6px;
+            }
+
+            .actions {
+                padding-left: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h3>CS Activity Details</h3>
+
+    <div class="form-container">
+
+        <!-- Communication Type -->
+        <div class="field">
+            <label for="communicationType">Communication Type</label>
+
+            <select id="communicationType" disabled>
+                <option value="">Loading Communication Type...</option>
+            </select>
+        </div>
+
+        <!-- Audience -->
+        <div class="field">
+            <label id="audienceLabel">Audience</label>
+
+            <div class="multi-select-container" id="audienceContainer">
+
+                <div class="multi-select-box disabled" id="audienceBox">
+
+                    <span id="audienceChips"></span>
+
+                    <input
+                        type="text"
+                        id="audienceSearch"
+                        class="multi-select-search"
+                        placeholder="Loading Audience..."
+                        autocomplete="off"
+                        role="combobox"
+                        aria-expanded="false"
+                        aria-haspopup="listbox"
+                        aria-controls="audienceOptions"
+                        aria-labelledby="audienceLabel"
+                        disabled />
+
+                </div>
+
+                <div
+                    id="audienceOptions"
+                    class="multi-select-options"
+                    role="listbox"
+                    aria-multiselectable="true"
+                    aria-labelledby="audienceLabel">
+
+                    <div class="multi-select-message">
+                        Loading Audience options...
+                    </div>
+
+                </div>
+
+                <div
+                    id="audienceLiveRegion"
+                    class="visually-hidden"
+                    aria-live="polite"
+                    aria-atomic="true"></div>
+
+            </div>
+        </div>
+
+        <!-- Assignment Category -->
+        <div class="field">
+            <label for="assignmentCategory">Category</label>
+
+            <select id="assignmentCategory" disabled>
+                <option value="">Loading Assignment Category...</option>
+            </select>
+        </div>
+
+        <!-- Enrollment -->
+        <div class="field">
+            <label for="enrollment">Enrollment</label>
+
+            <select id="enrollment" disabled>
+                <option value="">Loading Enrollment...</option>
+            </select>
+        </div>
+
+    </div>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <script type="text/javascript">
+
+        // ============================================================
+        // ENROLLMENT CONFIGURATION
+        // ============================================================
+
+        var enrollmentEntitySetName = "";
+        var enrollmentPrimaryId = "";
+        var enrollmentPrimaryName = "";
+        var enrollmentNavigationProperty = "";
+
+        var isEnrollmentLoaded = false;
+        var isEnrollmentLoading = false;
+
+        var pendingEnrollmentSelection = null;
+        var enrollmentRefreshRequestId = 0;
+
+
+        // ============================================================
+        // CONFIGURATION
+        // ============================================================
+
+        var CS_COMM_TYPE_BY_ENTITY = {
+            "trd_textmessage": "SMS/Text Message",
+            "appointment": "Video Call"
+        };
+
+
+        // ============================================================
+        // HOST FORM CONTEXT
+        // ============================================================
+
+        var hostFormContext = null;
+
+        window.setHostFormContext = function (formContext) {
+
+            if (!formContext) {
+                console.warn(
+                    "setHostFormContext was called with an empty formContext."
+                );
+                return;
+            }
+
+            hostFormContext = formContext;
+
+            console.info(
+                "CS Activity: host formContext received from parent form."
+            );
+        };
+
+        function getHostFormContext() {
+
+            if (hostFormContext) {
+                return hostFormContext;
+            }
+
+            try {
+
+                if (
+                    window.parent &&
+                    window.parent.Xrm &&
+                    window.parent.Xrm.Page
+                ) {
+
+                    console.warn(
+                        "CS Activity: falling back to deprecated Xrm.Page. " +
+                        "Update the host form to call " +
+                        "setHostFormContext(formContext) instead."
+                    );
+
+                    return window.parent.Xrm.Page;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access the deprecated Xrm.Page fallback.",
+                    error
+                );
+
+            }
+
+            return null;
+        }
+
+
+        // ============================================================
+        // XRM ACCESS WITH RETRY
+        // ============================================================
+
+        function tryGetXrm() {
+
+            if (window.parent && window.parent.Xrm) {
+                return window.parent.Xrm;
+            }
+
+            if (window.Xrm) {
+                return window.Xrm;
+            }
+
+            return null;
+        }
+
+        function getXrmWithRetry(maxAttempts, delayMs) {
+
+            return new Promise(function (resolve, reject) {
+
+                var attempt = 0;
+
+                function tryOnce() {
+
+                    var xrm = tryGetXrm();
+
+                    if (xrm) {
+                        resolve(xrm);
+                        return;
+                    }
+
+                    attempt++;
+
+                    if (attempt >= maxAttempts) {
+                        reject(new Error(
+                            "Dataverse form context is unavailable."
+                        ));
+                        return;
+                    }
+
+                    setTimeout(tryOnce, delayMs);
+
+                }
+
+                tryOnce();
+
+            });
+
+        }
+
+
+        var lastMessageWasError = false;
+
+        function showMessage(message, isError) {
+
+            var messageElement =
+                document.getElementById("message");
+
+            messageElement.innerText = message;
+
+            messageElement.style.color =
+                isError ? "red" : "green";
+
+            lastMessageWasError = !!isError;
+        }
+
+        function clearErrorMessageIfPresent() {
+
+            if (lastMessageWasError) {
+                showMessage("", false);
+            }
+
+        }
+
+        
+
+        window.setCSActivityMessage = function (message, isError) {
+            showMessage(message, isError);
+        };
+
+
+        // ============================================================
+        // AUDIENCE VARIABLES
+        // ============================================================
+
+        var selectedAudienceValues = [];
+        var audienceOptionMap = {};
+
+        var pendingAudienceSelection = null;
+
+        var isAudienceLoading = false;
+        var isAudienceLoaded = false;
+
+        var activeOptionIndex = -1;
+        var currentFilteredValues = [];
+
+
+        // ============================================================
+        // COMMUNICATION TYPE VARIABLES
+        // ============================================================
+
+        var communicationTypeOptions = [];
+        var derivedCommunicationTypeValue = null;
+
+        var isCommunicationTypeLoaded = false;
+        var isCommunicationTypeLoading = false;
+
+        var pendingCommunicationTypeSelection = null;
+
+        function normalizeCommunicationTypeLabel(label) {
+
+            return (label || "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "");
+
+        }
+
+        function findCommunicationTypeOption(label) {
+
+            var normalizedLabel =
+                normalizeCommunicationTypeLabel(label);
+
+            return communicationTypeOptions.find(function (option) {
+
+                return normalizeCommunicationTypeLabel(option.text) ===
+                    normalizedLabel;
+
+            });
+
+        }
+
+
+        // ============================================================
+        // ASSIGNMENT CATEGORY VARIABLES
+        // ============================================================
+
+        var assignmentCategoryOptions = [];
+
+        var isAssignmentCategoryLoaded = false;
+        var isAssignmentCategoryLoading = false;
+
+        var pendingAssignmentCategorySelection = null;
+
+
+        // ============================================================
+        // LOAD ASSIGNMENT CATEGORY
+        // ============================================================
+
+        async function loadAssignmentCategory() {
+
+            if (
+                isAssignmentCategoryLoading ||
+                isAssignmentCategoryLoaded
+            ) {
+                return;
+            }
+
+            isAssignmentCategoryLoading = true;
+
+            var dropdown =
+                document.getElementById("assignmentCategory");
+
+            dropdown.disabled = true;
+
+            try {
+
+                var Xrm = await getXrmWithRetry(10, 300);
+
+                var clientUrl =
+                    Xrm.Utility.getGlobalContext().getClientUrl();
+
+                var url =
+                    clientUrl +
+                    "/api/data/v9.2/EntityDefinitions(LogicalName='ecpi_sisactivity')" +
+                    "/Attributes(LogicalName='ecpi_assignmentcategory')" +
+                    "/Microsoft.Dynamics.CRM.PicklistAttributeMetadata" +
+                    "?$select=LogicalName&$expand=OptionSet($select=Options)";
+
+                var response = await fetch(url, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "OData-Version": "4.0",
+                        "OData-MaxVersion": "4.0"
+                    },
+                    credentials: "same-origin"
+                });
+
+                if (!response.ok) {
+
+                    var errorDetails = "";
+
+                    try {
+
+                        var errorResponse = await response.json();
+
+                        errorDetails =
+                            errorResponse.error &&
+                            errorResponse.error.message
+                                ? errorResponse.error.message
+                                : "";
+
+                    }
+                    catch (ignore) {
+                    }
+
+                    throw new Error(
+                        errorDetails ||
+                        "Unable to retrieve Assignment Category options. HTTP status: " +
+                        response.status
+                    );
+
+                }
+
+                var metadata = await response.json();
+
+                if (
+                    !metadata.OptionSet ||
+                    !Array.isArray(metadata.OptionSet.Options) ||
+                    metadata.OptionSet.Options.length === 0
+                ) {
+
+                    throw new Error(
+                        "No Assignment Category options were found."
+                    );
+
+                }
+
+                assignmentCategoryOptions =
+                    metadata.OptionSet.Options.map(function (option) {
+
+                        var labelText = "Option " + option.Value;
+
+                        if (
+                            option.Label &&
+                            option.Label.UserLocalizedLabel &&
+                            option.Label.UserLocalizedLabel.Label
+                        ) {
+
+                            labelText =
+                                option.Label.UserLocalizedLabel.Label;
+
+                        }
+                        else if (
+                            option.Label &&
+                            Array.isArray(option.Label.LocalizedLabels) &&
+                            option.Label.LocalizedLabels.length > 0
+                        ) {
+
+                            labelText =
+                                option.Label.LocalizedLabels[0].Label;
+
+                        }
+
+                        return {
+                            value: String(option.Value),
+                            text: labelText
+                        };
+
+                    });
+
+                dropdown.innerHTML = "";
+
+                dropdown.add(
+                    new Option("--Select--", "")
+                );
+
+                assignmentCategoryOptions.forEach(function (option) {
+
+                    dropdown.add(
+                        new Option(option.text, option.value)
+                    );
+
+                });
+
+                dropdown.disabled = false;
+
+                isAssignmentCategoryLoaded = true;
+
+                if (pendingAssignmentCategorySelection !== null) {
+
+                    dropdown.value =
+                        String(pendingAssignmentCategorySelection);
+
+                    pendingAssignmentCategorySelection = null;
+
+                }
+
+                console.log(
+                    "Assignment Category options loaded successfully:",
+                    assignmentCategoryOptions
+                );
+
+                clearErrorMessageIfPresent();
+
+            }
+            catch (error) {
+
+                dropdown.innerHTML =
+                    '<option value="">Unable to load Assignment Category</option>';
+
+                dropdown.disabled = true;
+
+                isAssignmentCategoryLoaded = true;
+
+                console.error(
+                    "Assignment Category loading error:",
+                    error
+                );
+
+                showMessage(
+                    "Assignment Category loading failed: " + error.message,
+                    true
+                );
+
+            }
+            finally {
+
+                isAssignmentCategoryLoading = false;
+
+            }
+
+        }
+
+
+        // ============================================================
+        // PARENT ENTITY INFORMATION
+        // ============================================================
+
+        function getParentEntityLogicalName() {
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                var entityName =
+                    formContext &&
+                    formContext.data &&
+                    formContext.data.entity
+                        ? formContext.data.entity.getEntityName()
+                        : null;
+
+                return entityName
+                    ? entityName.toLowerCase()
+                    : null;
+
+            }
+            catch (error) {
+
+                console.error(
+                    "Unable to identify parent form table:",
+                    error
+                );
+
+                return null;
+            }
+
+        }
+
+
+        async function getParentEntityDisplayName(Xrm, entityLogicalName) {
+
+            if (!entityLogicalName) {
+                return null;
+            }
+
+            var clientUrl =
+                Xrm.Utility.getGlobalContext().getClientUrl();
+
+            var url =
+                clientUrl +
+                "/api/data/v9.2/EntityDefinitions(LogicalName='" +
+                entityLogicalName +
+                "')?$select=DisplayName";
+
+            var response = await fetch(url, {
+                method: "GET",
+                headers: {
+                    "Accept": "application/json",
+                    "OData-Version": "4.0",
+                    "OData-MaxVersion": "4.0"
+                },
+                credentials: "same-origin"
+            });
+
+            if (!response.ok) {
+
+                console.warn(
+                    "Unable to retrieve Display Name for parent table: " +
+                    entityLogicalName +
+                    ". HTTP status: " + response.status
+                );
+
+                return null;
+            }
+
+            var entityMetadata = await response.json();
+
+            if (
+                entityMetadata.DisplayName &&
+                entityMetadata.DisplayName.UserLocalizedLabel &&
+                entityMetadata.DisplayName.UserLocalizedLabel.Label
+            ) {
+
+                return entityMetadata.DisplayName.UserLocalizedLabel.Label;
+
+            }
+
+            if (
+                entityMetadata.DisplayName &&
+                Array.isArray(entityMetadata.DisplayName.LocalizedLabels) &&
+                entityMetadata.DisplayName.LocalizedLabels.length > 0
+            ) {
+
+                return entityMetadata.DisplayName.LocalizedLabels[0].Label;
+
+            }
+
+            console.warn(
+                "Display Name metadata was empty for parent table: " +
+                entityLogicalName
+            );
+
+            return null;
+
+        }
+
+
+        // ============================================================
+        // POPULATE COMMUNICATION TYPE DROPDOWN
+        // ============================================================
+
+        function populateCommunicationTypeDropdown() {
+
+            var dropdown =
+                document.getElementById("communicationType");
+
+            dropdown.innerHTML = "";
+
+            dropdown.add(
+                new Option("--Select--", "")
+            );
+
+            communicationTypeOptions.forEach(function (option) {
+
+                dropdown.add(
+                    new Option(option.text, option.value)
+                );
+
+            });
+
+            if (
+                derivedCommunicationTypeValue !== null &&
+                derivedCommunicationTypeValue !== undefined
+            ) {
+
+                dropdown.value = String(derivedCommunicationTypeValue);
+
+            }
+
+            dropdown.disabled = true;
+
+        }
+
+
+        // ============================================================
+        // LOAD COMMUNICATION TYPE
+        // ============================================================
+
+        async function loadCommunicationType() {
+
+            if (isCommunicationTypeLoading || isCommunicationTypeLoaded) {
+                return;
+            }
+
+            isCommunicationTypeLoading = true;
+
+            var dropdown =
+                document.getElementById("communicationType");
+
+            dropdown.disabled = true;
+
+            try {
+
+                var Xrm = await getXrmWithRetry(10, 300);
+
+                var clientUrl =
+                    Xrm.Utility.getGlobalContext().getClientUrl();
+
+                var url =
+                    clientUrl +
+                    "/api/data/v9.2/EntityDefinitions(LogicalName='ecpi_sisactivity')" +
+                    "/Attributes(LogicalName='allata_ecpicommunicationtype')" +
+                    "/Microsoft.Dynamics.CRM.PicklistAttributeMetadata" +
+                    "?$select=LogicalName&$expand=OptionSet($select=Options)";
+
+                var response = await fetch(url, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "OData-Version": "4.0",
+                        "OData-MaxVersion": "4.0"
+                    },
+                    credentials: "same-origin"
+                });
+
+                if (!response.ok) {
+
+                    var errorDetails = "";
+
+                    try {
+
+                        var errorResponse = await response.json();
+
+                        errorDetails =
+                            errorResponse.error &&
+                            errorResponse.error.message
+                                ? errorResponse.error.message
+                                : "";
+
+                    }
+                    catch (ignore) {
+                    }
+
+                    throw new Error(
+                        errorDetails ||
+                        "Unable to retrieve Communication Type options. HTTP status: " +
+                        response.status
+                    );
+
+                }
+
+                var metadata = await response.json();
+
+                if (
+                    !metadata.OptionSet ||
+                    !Array.isArray(metadata.OptionSet.Options) ||
+                    metadata.OptionSet.Options.length === 0
+                ) {
+
+                    throw new Error(
+                        "No Communication Type options were found."
+                    );
+
+                }
+
+                communicationTypeOptions =
+                    metadata.OptionSet.Options.map(function (option) {
+
+                        var labelText = "Option " + option.Value;
+
+                        if (
+                            option.Label &&
+                            option.Label.UserLocalizedLabel &&
+                            option.Label.UserLocalizedLabel.Label
+                        ) {
+
+                            labelText =
+                                option.Label.UserLocalizedLabel.Label;
+
+                        }
+                        else if (
+                            option.Label &&
+                            Array.isArray(option.Label.LocalizedLabels) &&
+                            option.Label.LocalizedLabels.length > 0
+                        ) {
+
+                            labelText =
+                                option.Label.LocalizedLabels[0].Label;
+
+                        }
+
+                        return {
+                            value: String(option.Value),
+                            text: labelText
+                        };
+
+                    });
+
+                var entityName =
+                    getParentEntityLogicalName();
+
+                derivedCommunicationTypeValue = null;
+
+                console.log(
+                    "CS Activity - Hosting entity logical name:",
+                    entityName
+                );
+
+                console.log(
+                    "CS Activity - Communication Type options:"
+                );
+
+                console.table(communicationTypeOptions);
+
+                if (!entityName) {
+
+                    console.warn(
+                        "Unable to identify the parent form table. " +
+                        "Communication Type dropdown will have no default selection."
+                    );
+
+                }
+                else {
+
+                    var overrideLabel =
+                        CS_COMM_TYPE_BY_ENTITY[entityName];
+
+                    var overrideOption =
+                        overrideLabel
+                            ? findCommunicationTypeOption(overrideLabel)
+                            : null;
+
+                    if (overrideOption) {
+
+                        derivedCommunicationTypeValue =
+                            overrideOption.value;
+
+                        console.log(
+                            "CS Activity - Derived Communication Type (override):",
+                            {
+                                parentTable: entityName,
+                                label: overrideOption.text,
+                                communicationTypeValue: derivedCommunicationTypeValue
+                            }
+                        );
+
+                    }
+                    else {
+
+                        if (overrideLabel) {
+
+                            console.warn(
+                                "Override label not found in Communication Type options: " +
+                                overrideLabel +
+                                ". Falling back to Display Name matching."
+                            );
+
+                        }
+
+                        var entityDisplayName =
+                            await getParentEntityDisplayName(Xrm, entityName);
+
+                        if (!entityDisplayName) {
+
+                            console.warn(
+                                "Unable to retrieve a Display Name for parent table:",
+                                entityName
+                            );
+
+                        }
+                        else {
+
+                            var matchedOption =
+                                findCommunicationTypeOption(entityDisplayName);
+
+                            if (!matchedOption) {
+
+                                console.warn(
+                                    "No Communication Type choice matches the parent " +
+                                    "table's Display Name.",
+                                    {
+                                        parentTable: entityName,
+                                        displayName: entityDisplayName
+                                    }
+                                );
+
+                            }
+                            else {
+
+                                derivedCommunicationTypeValue =
+                                    matchedOption.value;
+
+                                console.log(
+                                    "CS Activity - Derived Communication Type (display name):",
+                                    {
+                                        parentTable: entityName,
+                                        displayName: entityDisplayName,
+                                        communicationTypeValue: derivedCommunicationTypeValue
+                                    }
+                                );
+
+                            }
+
+                        }
+
+                    }
+
+                }
+
+                populateCommunicationTypeDropdown();
+
+                isCommunicationTypeLoaded = true;
+
+                if (pendingCommunicationTypeSelection !== null) {
+
+                    var dropdownElement =
+                        document.getElementById("communicationType");
+
+                    dropdownElement.value =
+                        String(pendingCommunicationTypeSelection);
+
+                    pendingCommunicationTypeSelection = null;
+
+                }
+
+            }
+            catch (error) {
+
+                dropdown.innerHTML =
+                    '<option value="">Unable to load Communication Type</option>';
+
+                dropdown.disabled = true;
+
+                isCommunicationTypeLoaded = true;
+
+                console.error(
+                    "CS Activity Communication Type loading error:",
+                    error
+                );
+
+                showMessage(
+                    "Communication Type loading failed: " + error.message,
+                    true
+                );
+
+            }
+            finally {
+
+                isCommunicationTypeLoading = false;
+
+            }
+
+        }
+
+
+        // ============================================================
+        // LOAD AUDIENCE OPTIONS FROM DATAVERSE METADATA
+        // ============================================================
+
+        async function loadAudience() {
+
+            if (isAudienceLoading || isAudienceLoaded) {
+                return;
+            }
+
+            isAudienceLoading = true;
+
+            var audienceOptions =
+                document.getElementById("audienceOptions");
+
+            var audienceBox =
+                document.getElementById("audienceBox");
+
+            var audienceSearch =
+                document.getElementById("audienceSearch");
+
+            audienceBox.classList.add("disabled");
+            audienceSearch.disabled = true;
+
+            audienceOptions.innerHTML =
+                '<div class="multi-select-message">Loading Audience options...</div>';
+
+            try {
+
+                var Xrm = await getXrmWithRetry(10, 300);
+
+                var clientUrl =
+                    Xrm.Utility.getGlobalContext().getClientUrl();
+
+                var url =
+                    clientUrl +
+                    "/api/data/v9.2/EntityDefinitions(LogicalName='ecpi_sisactivity')" +
+                    "/Attributes(LogicalName='ecpi_audience')" +
+                    "/Microsoft.Dynamics.CRM.MultiSelectPicklistAttributeMetadata" +
+                    "?$select=LogicalName&$expand=OptionSet($select=Options)";
+
+                var response = await fetch(url, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "OData-Version": "4.0",
+                        "OData-MaxVersion": "4.0"
+                    },
+                    credentials: "same-origin"
+                });
+
+                if (!response.ok) {
+
+                    var errorDetails = "";
+
+                    try {
+
+                        var errorResponse = await response.json();
+
+                        errorDetails =
+                            errorResponse.error &&
+                            errorResponse.error.message
+                                ? errorResponse.error.message
+                                : "";
+
+                    }
+                    catch (ignore) {
+                    }
+
+                    throw new Error(
+                        errorDetails ||
+                        "Unable to retrieve Audience options. HTTP status: " +
+                        response.status
+                    );
+
+                }
+
+                var metadata = await response.json();
+
+                if (
+                    !metadata.OptionSet ||
+                    !Array.isArray(metadata.OptionSet.Options) ||
+                    metadata.OptionSet.Options.length === 0
+                ) {
+
+                    throw new Error(
+                        "No Audience Choice options are configured in Dataverse."
+                    );
+
+                }
+
+                audienceOptionMap = {};
+
+                metadata.OptionSet.Options.forEach(function (option) {
+
+                    var labelText = "Option " + option.Value;
+
+                    if (
+                        option.Label &&
+                        option.Label.UserLocalizedLabel &&
+                        option.Label.UserLocalizedLabel.Label
+                    ) {
+
+                        labelText =
+                            option.Label.UserLocalizedLabel.Label;
+
+                    }
+                    else if (
+                        option.Label &&
+                        Array.isArray(option.Label.LocalizedLabels) &&
+                        option.Label.LocalizedLabels.length > 0
+                    ) {
+
+                        labelText =
+                            option.Label.LocalizedLabels[0].Label;
+
+                    }
+
+                    audienceOptionMap[option.Value] = labelText;
+
+                });
+
+                isAudienceLoaded = true;
+
+                audienceBox.classList.remove("disabled");
+                audienceSearch.disabled = false;
+                audienceSearch.placeholder = "Select or search options";
+
+                if (pendingAudienceSelection !== null) {
+
+                    applyAudienceSelection(pendingAudienceSelection);
+                    pendingAudienceSelection = null;
+
+                }
+
+                renderAudienceOptions("");
+                renderAudienceChips();
+
+                clearErrorMessageIfPresent();
+
+            }
+            catch (error) {
+
+                audienceOptions.innerHTML =
+                    '<div class="multi-select-message">Unable to load Audience options. ' +
+                    'Click the field to retry.</div>';
+
+                audienceSearch.placeholder = "Unable to load Audience";
+
+                audienceBox.classList.add("disabled");
+                audienceSearch.disabled = true;
+
+                showMessage(
+                    "Audience loading failed: " + error.message,
+                    true
+                );
+
+                console.error(
+                    "CS Activity Audience metadata error:",
+                    error
+                );
+
+            }
+            finally {
+
+                isAudienceLoading = false;
+
+            }
+
+        }
+
+
+        function retryLoadAudienceIfNeeded() {
+
+            if (!isAudienceLoaded && !isAudienceLoading) {
+                loadAudience();
+            }
+
+        }
+
+
+        function normalizeAudienceInput(values) {
+
+            var rawValues = [];
+
+            if (Array.isArray(values)) {
+                rawValues = values;
+            }
+            else if (typeof values === "string" && values.trim() !== "") {
+                rawValues = values.split(",");
+            }
+
+            var validValues = [];
+
+            rawValues.forEach(function (rawValue) {
+
+                var numericValue = Number(rawValue);
+
+                if (
+                    !isNaN(numericValue) &&
+                    Object.prototype.hasOwnProperty.call(
+                        audienceOptionMap,
+                        numericValue
+                    )
+                ) {
+
+                    validValues.push(numericValue);
+
+                }
+
+            });
+
+            return validValues;
+
+        }
+
+
+        function applyAudienceSelection(values) {
+
+            selectedAudienceValues = normalizeAudienceInput(values);
+
+        }
+
+
+        window.setSelectedAudience = function (values) {
+
+            if (!isAudienceLoaded) {
+
+                pendingAudienceSelection = values;
+                return;
+
+            }
+
+            applyAudienceSelection(values);
+
+            renderAudienceOptions(
+                document.getElementById("audienceSearch").value
+            );
+
+            renderAudienceChips();
+
+        };
+
+
+        // ============================================================
+        // COMMUNICATION TYPE RESTORE
+        // ============================================================
+
+        window.setSelectedCommunicationType = function (value) {
+
+            if (!isCommunicationTypeLoaded) {
+
+                pendingCommunicationTypeSelection = value;
+                return;
+
+            }
+
+            var dropdown =
+                document.getElementById("communicationType");
+
+            dropdown.value =
+                value === null || value === undefined
+                    ? ""
+                    : String(value);
+
+        };
+
+
+        // ============================================================
+        // ASSIGNMENT CATEGORY RESTORE
+        // ============================================================
+
+        window.setSelectedAssignmentCategory = function (value) {
+
+            if (
+                !isAssignmentCategoryLoaded ||
+                isAssignmentCategoryLoading
+            ) {
+
+                pendingAssignmentCategorySelection = value;
+                return;
+
+            }
+
+            var dropdown =
+                document.getElementById("assignmentCategory");
+
+            dropdown.value =
+                value === null || value === undefined
+                    ? ""
+                    : String(value);
+
+        };
+
+
+        // ============================================================
+        // ENROLLMENT RESTORE
+        // ============================================================
+
+        window.setSelectedEnrollment = function (enrollmentId) {
+
+            var selectedId =
+                enrollmentId === null || enrollmentId === undefined
+                    ? ""
+                    : String(enrollmentId);
+
+            if (!isEnrollmentLoaded) {
+
+                pendingEnrollmentSelection = selectedId;
+                return;
+
+            }
+
+            var dropdown =
+                document.getElementById("enrollment");
+
+            dropdown.value = selectedId;
+
+        };
+
+
+        // ============================================================
+        // SET ALL CS ACTIVITY DATA FROM PARENT
+        // ============================================================
+
+        window.setCSActivityData = function (data) {
+
+            if (!data) {
+                return;
+            }
+
+            window.setSelectedAudience(
+                Array.isArray(data.audience) ? data.audience : []
+            );
+
+            window.setSelectedCommunicationType(
+                data.communicationType === null ||
+                data.communicationType === undefined
+                    ? ""
+                    : data.communicationType
+            );
+
+            window.setSelectedAssignmentCategory(
+                data.assignmentCategory === undefined
+                    ? null
+                    : data.assignmentCategory
+            );
+
+            window.setSelectedEnrollment(
+                data.enrollmentId || ""
+            );
+
+            console.log(
+                "CS Activity: saved values applied.",
+                window.getCSActivityData()
+            );
+
+        };
+
+
+        // ============================================================
+        // DATA READINESS
+        // ============================================================
+
+        window.isCSActivityDataReady = function () {
+
+            return (
+                isAudienceLoaded &&
+                isCommunicationTypeLoaded &&
+                isAssignmentCategoryLoaded &&
+                isEnrollmentLoaded
+            );
+
+        };
+
+
+        // ============================================================
+        // RENDER AUDIENCE DROPDOWN OPTIONS
+        // ============================================================
+
+        function renderAudienceOptions(filterText) {
+
+            var audienceOptions =
+                document.getElementById("audienceOptions");
+
+            var liveRegion =
+                document.getElementById("audienceLiveRegion");
+
+            var normalizedFilter =
+                (filterText || "").trim().toLowerCase();
+
+            var allValues =
+                Object.keys(audienceOptionMap).map(Number);
+
+            var filteredValues =
+                allValues.filter(function (value) {
+
+                    var label =
+                        audienceOptionMap[value].toLowerCase();
+
+                    return (
+                        normalizedFilter === "" ||
+                        label.indexOf(normalizedFilter) !== -1
+                    );
+
+                });
+
+            currentFilteredValues = filteredValues;
+
+            audienceOptions.innerHTML = "";
+
+            if (filteredValues.length === 0) {
+
+                audienceOptions.innerHTML =
+                    '<div class="multi-select-message">No matching options.</div>';
+
+                activeOptionIndex = -1;
+
+                liveRegion.textContent = "No matching options.";
+
+                return;
+
+            }
+
+            liveRegion.textContent =
+                filteredValues.length +
+                (filteredValues.length === 1 ? " option" : " options") +
+                " available.";
+
+            var allSelected =
+                filteredValues.length > 0 &&
+                filteredValues.every(function (value) {
+                    return selectedAudienceValues.includes(value);
+                });
+
+            var someSelected =
+                !allSelected &&
+                filteredValues.some(function (value) {
+                    return selectedAudienceValues.includes(value);
+                });
+
+            var selectAllRow =
+                document.createElement("div");
+
+            selectAllRow.className = "select-all-row";
+            selectAllRow.setAttribute("role", "option");
+            selectAllRow.setAttribute("aria-selected", String(allSelected));
+            selectAllRow.id = "audience_option_select_all";
+
+            if (activeOptionIndex === -1) {
+                selectAllRow.classList.add("active");
+            }
+
+            var selectAllLeft =
+                document.createElement("div");
+
+            selectAllLeft.className = "select-all-left";
+
+            var selectAllCheckbox =
+                document.createElement("input");
+
+            selectAllCheckbox.type = "checkbox";
+            selectAllCheckbox.checked = allSelected;
+            selectAllCheckbox.indeterminate = someSelected;
+            selectAllCheckbox.tabIndex = -1;
+
+            var selectAllLabel =
+                document.createElement("span");
+
+            selectAllLabel.className = "select-all-text";
+            selectAllLabel.textContent = "Select all";
+
+            selectAllLeft.appendChild(selectAllCheckbox);
+            selectAllLeft.appendChild(selectAllLabel);
+
+            var itemCount =
+                document.createElement("span");
+
+            itemCount.className = "item-count";
+
+            itemCount.textContent =
+                filteredValues.length +
+                (filteredValues.length === 1 ? " item" : " items");
+
+            selectAllRow.appendChild(selectAllLeft);
+            selectAllRow.appendChild(itemCount);
+
+            selectAllRow.addEventListener("click", function (event) {
+
+                event.stopPropagation();
+                toggleSelectAll(filteredValues, allSelected);
+
+            });
+
+            audienceOptions.appendChild(selectAllRow);
+
+            filteredValues.forEach(function (value, index) {
+
+                var isSelected =
+                    selectedAudienceValues.includes(value);
+
+                var optionContainer =
+                    document.createElement("div");
+
+                optionContainer.className =
+                    "audience-option" +
+                    (isSelected ? " selected" : "") +
+                    (activeOptionIndex === index ? " active" : "");
+
+                optionContainer.setAttribute("role", "option");
+                optionContainer.setAttribute("aria-selected", String(isSelected));
+                optionContainer.id = "audience_option_" + index;
+
+                var optionLeft =
+                    document.createElement("div");
+
+                optionLeft.className = "audience-option-left";
+
+                var checkbox =
+                    document.createElement("input");
+
+                checkbox.type = "checkbox";
+                checkbox.value = String(value);
+                checkbox.tabIndex = -1;
+                checkbox.checked = isSelected;
+
+                var optionLabel =
+                    document.createElement("label");
+
+                optionLabel.textContent = audienceOptionMap[value];
+
+                optionLeft.appendChild(checkbox);
+                optionLeft.appendChild(optionLabel);
+
+                optionContainer.appendChild(optionLeft);
+
+                optionContainer.addEventListener("click", function (event) {
+
+                    event.stopPropagation();
+                    toggleAudienceValue(value);
+
+                });
+
+                optionContainer.addEventListener("mouseenter", function () {
+
+                    activeOptionIndex = index;
+                    updateActiveHighlight();
+
+                });
+
+                audienceOptions.appendChild(optionContainer);
+
+            });
+
+        }
+
+
+        function toggleSelectAll(filteredValues, allSelected) {
+
+            var shouldSelectAll = !allSelected;
+
+            filteredValues.forEach(function (value) {
+
+                if (shouldSelectAll) {
+
+                    if (!selectedAudienceValues.includes(value)) {
+                        selectedAudienceValues.push(value);
+                    }
+
+                }
+                else {
+
+                    selectedAudienceValues =
+                        selectedAudienceValues.filter(function (v) {
+                            return v !== value;
+                        });
+
+                }
+
+            });
+
+            renderAudienceOptions(
+                document.getElementById("audienceSearch").value
+            );
+
+            renderAudienceChips();
+
+        }
+
+
+        function toggleAudienceValue(value) {
+
+            if (selectedAudienceValues.includes(value)) {
+
+                selectedAudienceValues =
+                    selectedAudienceValues.filter(function (v) {
+                        return v !== value;
+                    });
+
+            }
+            else {
+
+                selectedAudienceValues.push(value);
+
+            }
+
+            renderAudienceOptions(
+                document.getElementById("audienceSearch").value
+            );
+
+            renderAudienceChips();
+
+        }
+
+
+        function renderAudienceChips() {
+
+            var chipsContainer =
+                document.getElementById("audienceChips");
+
+            chipsContainer.innerHTML = "";
+
+            selectedAudienceValues.forEach(function (value) {
+
+                var chip =
+                    document.createElement("span");
+
+                chip.className = "chip";
+
+                var chipLabel =
+                    document.createElement("span");
+
+                chipLabel.textContent =
+                    audienceOptionMap[value] || ("Option " + value);
+
+                var chipRemove =
+                    document.createElement("span");
+
+                chipRemove.className = "chip-remove";
+                chipRemove.innerHTML = "&times;";
+                chipRemove.title = "Remove " + chipLabel.textContent;
+                chipRemove.tabIndex = 0;
+                chipRemove.setAttribute("role", "button");
+
+                chipRemove.setAttribute(
+                    "aria-label",
+                    "Remove " + chipLabel.textContent
+                );
+
+                chipRemove.addEventListener("click", function (event) {
+
+                    event.stopPropagation();
+                    toggleAudienceValue(value);
+
+                });
+
+                chipRemove.addEventListener("keydown", function (event) {
+
+                    if (event.key === "Enter" || event.key === " ") {
+
+                        event.preventDefault();
+                        event.stopPropagation();
+                        toggleAudienceValue(value);
+
+                    }
+
+                });
+
+                chip.appendChild(chipLabel);
+                chip.appendChild(chipRemove);
+
+                chipsContainer.appendChild(chip);
+
+            });
+
+        }
+
+
+        function updateActiveHighlight() {
+
+            var selectAllRow =
+                document.getElementById("audience_option_select_all");
+
+            if (selectAllRow) {
+
+                selectAllRow.classList.toggle(
+                    "active",
+                    activeOptionIndex === -1
+                );
+
+            }
+
+            currentFilteredValues.forEach(function (value, index) {
+
+                var row =
+                    document.getElementById("audience_option_" + index);
+
+                if (row) {
+
+                    row.classList.toggle(
+                        "active",
+                        activeOptionIndex === index
+                    );
+
+                }
+
+            });
+
+        }
+
+
+        function scrollActiveIntoView() {
+
+            var activeElement =
+                activeOptionIndex === -1
+                    ? document.getElementById("audience_option_select_all")
+                    : document.getElementById(
+                        "audience_option_" + activeOptionIndex
+                    );
+
+            if (activeElement && activeElement.scrollIntoView) {
+                activeElement.scrollIntoView({ block: "nearest" });
+            }
+
+        }
+
+
+        function openAudienceDropdown() {
+
+            if (!isAudienceLoaded) {
+                retryLoadAudienceIfNeeded();
+                return;
+            }
+
+            var audienceBox =
+                document.getElementById("audienceBox");
+
+            var audienceSearch =
+                document.getElementById("audienceSearch");
+
+            var audienceOptions =
+                document.getElementById("audienceOptions");
+
+            audienceBox.classList.add("open");
+            audienceSearch.setAttribute("aria-expanded", "true");
+
+            audienceOptions.classList.add("open");
+
+        }
+
+
+        function closeAudienceDropdown() {
+
+            var audienceBox =
+                document.getElementById("audienceBox");
+
+            var audienceSearch =
+                document.getElementById("audienceSearch");
+
+            var audienceOptions =
+                document.getElementById("audienceOptions");
+
+            audienceBox.classList.remove("open");
+            audienceSearch.setAttribute("aria-expanded", "false");
+
+            audienceOptions.classList.remove("open");
+
+            activeOptionIndex = -1;
+
+        }
+
+
+        function isDropdownOpen() {
+
+            return document.getElementById("audienceOptions")
+                .classList.contains("open");
+
+        }
+
+
+        document.getElementById("audienceBox")
+            .addEventListener("click", function () {
+
+                openAudienceDropdown();
+
+                document.getElementById("audienceSearch").focus();
+
+            });
+
+
+        document.getElementById("audienceSearch")
+            .addEventListener("input", function () {
+
+                openAudienceDropdown();
+
+                activeOptionIndex = -1;
+
+                renderAudienceOptions(this.value);
+
+            });
+
+
+        document.getElementById("audienceSearch")
+            .addEventListener("focus", function () {
+                openAudienceDropdown();
+            });
+
+
+        // ============================================================
+        // KEYBOARD NAVIGATION
+        // ============================================================
+
+        document.getElementById("audienceSearch")
+            .addEventListener("keydown", function (event) {
+
+                if (!isAudienceLoaded) {
+                    return;
+                }
+
+                var lastIndex = currentFilteredValues.length - 1;
+
+                switch (event.key) {
+
+                    case "ArrowDown":
+
+                        event.preventDefault();
+
+                        if (!isDropdownOpen()) {
+                            openAudienceDropdown();
+                        }
+
+                        if (activeOptionIndex < lastIndex) {
+                            activeOptionIndex++;
+                        }
+                        else {
+                            activeOptionIndex = -1;
+                        }
+
+                        updateActiveHighlight();
+                        scrollActiveIntoView();
+
+                        break;
+
+                    case "ArrowUp":
+
+                        event.preventDefault();
+
+                        if (!isDropdownOpen()) {
+                            openAudienceDropdown();
+                        }
+
+                        if (activeOptionIndex > -1) {
+                            activeOptionIndex--;
+                        }
+                        else {
+                            activeOptionIndex = lastIndex;
+                        }
+
+                        updateActiveHighlight();
+                        scrollActiveIntoView();
+
+                        break;
+
+                    case "Enter":
+
+                        if (isDropdownOpen()) {
+
+                            event.preventDefault();
+
+                            if (activeOptionIndex === -1) {
+
+                                var allSelected =
+                                    currentFilteredValues.length > 0 &&
+                                    currentFilteredValues.every(function (value) {
+                                        return selectedAudienceValues.includes(value);
+                                    });
+
+                                toggleSelectAll(
+                                    currentFilteredValues,
+                                    allSelected
+                                );
+
+                            }
+                            else if (
+                                currentFilteredValues[activeOptionIndex] !== undefined
+                            ) {
+
+                                toggleAudienceValue(
+                                    currentFilteredValues[activeOptionIndex]
+                                );
+
+                            }
+
+                        }
+
+                        break;
+
+                    case "Escape":
+
+                        event.preventDefault();
+                        closeAudienceDropdown();
+
+                        break;
+
+                    default:
+                        break;
+
+                }
+
+            });
+
+
+        document.getElementById("audienceBox")
+            .addEventListener("keydown", function (event) {
+
+                if (
+                    event.target === this &&
+                    (
+                        event.key === "ArrowDown" ||
+                        event.key === "Enter" ||
+                        event.key === " "
+                    )
+                ) {
+
+                    event.preventDefault();
+
+                    openAudienceDropdown();
+
+                    document.getElementById("audienceSearch").focus();
+
+                }
+
+            });
+
+
+        document.addEventListener("click", function (event) {
+
+            var container =
+                document.getElementById("audienceContainer");
+
+            if (!container.contains(event.target)) {
+                closeAudienceDropdown();
+            }
+
+        });
+
+
+        // ============================================================
+        // ENROLLMENT LOADING
+        //
+        // Enrollment table: cmc_enrollment
+        // Entity set: cmc_enrollments
+        // Primary ID: cmc_enrollmentid
+        // Primary name: cmc_name
+        // Enrollment number: cmcps_enrollmentnumber
+        // CS Activity lookup: ecpi_enrollment
+        // ============================================================
+
+
+
+        // ============================================================
+        // DERIVE ENROLLMENT FROM THE FIRST CONTACT IN EMAIL TO FIELD
+        //
+        // Read the Email form's To field.
+        // Find the first recipient whose entity type is Contact.
+        // Retrieve that Contact's Current Enrollment
+        // (ecpi_currentenrollment) and use it as the default.
+        // ============================================================
+
+
+        async function deriveEnrollmentFromToContact() {
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                if (!formContext || !formContext.getAttribute) {
+                    console.warn(
+                        "Enrollment default: host formContext is unavailable."
+                    );
+                    return null;
+                }
+
+                // STEP 1: Read Email To field
+
+                // STEP 1: Read recipient field based on source table
+
+var sourceEntityName =
+    formContext.data.entity.getEntityName();
+
+var recipientField =
+    sourceEntityName === "appointment"
+        ? "requiredattendees"
+        : "to";
+
+var toAttribute = formContext.getAttribute(recipientField);
+
+                if (!toAttribute) {
+                    console.warn(
+                        "Enrollment default: Email form has no To attribute."
+                    );
+                    return null;
+                }
+
+                var toValue = toAttribute.getValue();
+
+                if (!Array.isArray(toValue) || toValue.length === 0) {
+                    console.log("Enrollment default: Email To field is empty.");
+                    return null;
+                }
+
+                // STEP 2: Find the first Contact recipient
+
+                var contactParty = toValue.find(function (party) {
+                    return (
+                        party &&
+                        party.entityType &&
+                        party.entityType.toLowerCase() === "contact" &&
+                        party.id
+                    );
+                });
+
+                if (!contactParty) {
+                    console.log(
+                        "Enrollment default: No Contact recipient found in Email To field."
+                    );
+                    return null;
+                }
+
+                // STEP 3: Get Contact ID
+
+                var contactId = contactParty.id.replace(/[{}]/g, "");
+
+                console.log(
+                    "Enrollment default: First Contact from Email To:",
+                    {
+                        contactId: contactId,
+                        contactName: contactParty.name
+                    }
+                );
+
+                // STEP 4: Retrieve Contact Current Enrollment
+
+                var Xrm = await getXrmWithRetry(10, 300);
+
+                var contactRecord = await Xrm.WebApi.retrieveRecord(
+                    "contact",
+                    contactId,
+                    "?$select=_ecpi_currentenrollment_value"
+                );
+
+                var currentEnrollmentId =
+                    contactRecord._ecpi_currentenrollment_value || null;
+
+                console.log(
+                    "Enrollment default: Retrieved Contact Current Enrollment:",
+                    {
+                        contactId: contactId,
+                        contactName: contactParty.name,
+                        currentEnrollmentId: currentEnrollmentId
+                    }
+                );
+
+                return currentEnrollmentId;
+
+            }
+            catch (error) {
+
+                console.warn(
+                    "Enrollment default: Unable to retrieve Current Enrollment from the first Contact in Email To.",
+                    error
+                );
+
+                return null;
+
+            }
+
+        }
+
+        // ============================================================
+        // REFRESH ENROLLMENT WHEN EMAIL TO FIELD CHANGES
+        // ============================================================
+
+        async function refreshEnrollmentFromTo() {
+
+            var requestId = ++enrollmentRefreshRequestId;
+
+            var enrollmentDropdown =
+                document.getElementById("enrollment");
+
+            if (!enrollmentDropdown) {
+                return;
+            }
+
+            // Clear the previous Enrollment immediately.
+            enrollmentDropdown.value = "";
+
+            try {
+
+                console.log(
+                    "Refreshing Enrollment from updated Email To field..."
+                );
+
+                // Get Current Enrollment from the latest To recipient.
+                var derivedEnrollmentId =
+                    await deriveEnrollmentFromToContact();
+
+                // Ignore an older request if another change happened.
+                if (requestId !== enrollmentRefreshRequestId) {
+                    return;
+                }
+
+                // No Contact or no Current Enrollment.
+                if (!derivedEnrollmentId) {
+
+                    enrollmentDropdown.value = "";
+
+                    console.log(
+                        "No Current Enrollment found. Enrollment selection cleared."
+                    );
+
+                    return;
+                }
+
+                var normalizedEnrollmentId =
+                    String(derivedEnrollmentId)
+                        .replace(/[{}]/g, "")
+                        .toLowerCase();
+
+                // Check whether this Enrollment already exists in the dropdown.
+                var existingOption =
+                    Array.from(enrollmentDropdown.options).find(function (option) {
+
+                        return String(option.value)
+                            .replace(/[{}]/g, "")
+                            .toLowerCase() === normalizedEnrollmentId;
+
+                    });
+
+                // If missing, retrieve the Enrollment record.
+                if (!existingOption) {
+
+                    var Xrm = await getXrmWithRetry(10, 300);
+
+                    var enrollmentRecord =
+                        await Xrm.WebApi.retrieveRecord(
+                            "cmc_enrollment",
+                            normalizedEnrollmentId,
+                            "?$select=cmc_enrollmentid,cmc_name,cmcps_enrollmentnumber"
+                        );
+
+                    // Ignore an older request.
+                    if (requestId !== enrollmentRefreshRequestId) {
+                        return;
+                    }
+
+                    var enrollmentName =
+                        enrollmentRecord.cmc_name;
+
+                    var enrollmentNumber =
+                        enrollmentRecord.cmcps_enrollmentnumber;
+
+                    var enrollmentLabel =
+                        enrollmentName && String(enrollmentName).trim() !== ""
+                            ? String(enrollmentName).trim()
+                            : "Enrollment " + (enrollmentNumber || "");
+
+                    existingOption = new Option(
+                        enrollmentLabel,
+                        enrollmentRecord.cmc_enrollmentid
+                    );
+
+                    enrollmentDropdown.add(existingOption);
+
+                }
+
+                // Check again before selecting.
+                if (requestId !== enrollmentRefreshRequestId) {
+                    return;
+                }
+
+                // Select the latest Contact's Current Enrollment.
+                enrollmentDropdown.value = existingOption.value;
+
+                console.log(
+                    "Enrollment updated successfully:",
+                    {
+                        enrollmentId: enrollmentDropdown.value,
+                        enrollmentName: existingOption.text
+                    }
+                );
+
+            }
+            catch (error) {
+
+                if (requestId !== enrollmentRefreshRequestId) {
+                    return;
+                }
+
+                enrollmentDropdown.value = "";
+
+                console.error(
+                    "Enrollment refresh failed:",
+                    error
+                );
+
+                showMessage(
+                    "Enrollment refresh failed: " + error.message,
+                    true
+                );
+
+            }
+            finally {
+
+                // Keep Enrollment read-only.
+                enrollmentDropdown.disabled = true;
+
+            }
+
+        }
+
+        // Expose the function to the parent Email form.
+        window.refreshEnrollmentFromTo = refreshEnrollmentFromTo;
+
+        async function loadEnrollment() {
+
+            if (isEnrollmentLoading || isEnrollmentLoaded) {
+                return;
+            }
+
+            isEnrollmentLoading = true;
+
+            var enrollmentDropdown =
+                document.getElementById("enrollment");
+
+            enrollmentDropdown.disabled = true;
+
+            try {
+
+                var Xrm = await getXrmWithRetry(10, 300);
+
+                var clientUrl =
+                    Xrm.Utility.getGlobalContext().getClientUrl();
+
+                var headers = {
+                    "Accept": "application/json",
+                    "OData-Version": "4.0",
+                    "OData-MaxVersion": "4.0"
+                };
+
+
+                // STEP 1: Retrieve Enrollment table metadata
+
+                var entityUrl =
+                    clientUrl +
+                    "/api/data/v9.2/EntityDefinitions" +
+                    "(LogicalName='cmc_enrollment')" +
+                    "?$select=EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute";
+
+                var entityResponse = await fetch(entityUrl, {
+                    method: "GET",
+                    headers: headers,
+                    credentials: "same-origin"
+                });
+
+                if (!entityResponse.ok) {
+
+                    var entityError = await entityResponse.json();
+
+                    throw new Error(
+                        entityError.error
+                            ? entityError.error.message
+                            : "Unable to retrieve Enrollment table metadata."
+                    );
+
+                }
+
+                var entityMetadata = await entityResponse.json();
+
+                enrollmentEntitySetName =
+                    entityMetadata.EntitySetName;
+
+                enrollmentPrimaryId =
+                    entityMetadata.PrimaryIdAttribute;
+
+                enrollmentPrimaryName =
+                    entityMetadata.PrimaryNameAttribute;
+
+                console.group("Enrollment table metadata");
+
+                console.log("Logical Name:", entityMetadata.LogicalName);
+                console.log("Entity Set Name:", enrollmentEntitySetName);
+                console.log("Primary ID:", enrollmentPrimaryId);
+                console.log("Primary Name Attribute:", enrollmentPrimaryName);
+
+                console.log("Enrollment Name Field: cmc_name");
+
+                console.groupEnd();
+
+                if (!enrollmentEntitySetName || !enrollmentPrimaryId) {
+
+                    throw new Error(
+                        "Enrollment metadata is missing EntitySetName or PrimaryIdAttribute."
+                    );
+
+                }
+
+
+                // STEP 2: Retrieve the lookup relationship
+
+                var relationshipUrl =
+                    clientUrl +
+                    "/api/data/v9.2/RelationshipDefinitions/" +
+                    "Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata" +
+                    "?$select=SchemaName,ReferencingEntity," +
+                    "ReferencingAttribute,ReferencedEntity," +
+                    "ReferencingEntityNavigationPropertyName" +
+                    "&$filter=ReferencingEntity eq 'ecpi_sisactivity'" +
+                    " and ReferencingAttribute eq 'ecpi_enrollment'" +
+                    " and ReferencedEntity eq 'cmc_enrollment'";
+
+                var relationshipResponse = await fetch(
+                    relationshipUrl,
+                    {
+                        method: "GET",
+                        headers: headers,
+                        credentials: "same-origin"
+                    }
+                );
+
+                if (!relationshipResponse.ok) {
+
+                    var relationshipError =
+                        await relationshipResponse.json();
+
+                    throw new Error(
+                        relationshipError.error
+                            ? relationshipError.error.message
+                            : "Unable to retrieve Enrollment relationship."
+                    );
+
+                }
+
+                var relationshipData =
+                    await relationshipResponse.json();
+
+                console.log(
+                    "Enrollment relationship metadata response:",
+                    relationshipData
+                );
+
+                if (
+                    !relationshipData.value ||
+                    relationshipData.value.length === 0
+                ) {
+
+                    throw new Error(
+                        "Enrollment relationship was not found. " +
+                        "Verify the ecpi_enrollment lookup column."
+                    );
+
+                }
+
+                enrollmentNavigationProperty =
+                    relationshipData.value[0]
+                        .ReferencingEntityNavigationPropertyName;
+
+                console.log(
+                    "Enrollment Relationship:",
+                    relationshipData.value[0].SchemaName
+                );
+
+                console.log(
+                    "Enrollment Navigation Property:",
+                    enrollmentNavigationProperty
+                );
+
+                if (!enrollmentNavigationProperty) {
+
+                    throw new Error(
+                        "Enrollment navigation property was not returned by Dataverse."
+                    );
+
+                }
+
+
+                // STEP 3: Retrieve Enrollment records
+                // Explicitly retrieve cmc_name.
+
+                var query =
+                    "?$select=" +
+                    enrollmentPrimaryId +
+                    ",cmc_name,cmcps_enrollmentnumber" +
+                    "&$orderby=cmc_name asc";
+
+                console.log(
+                    "Enrollment records query:",
+                    query
+                );
+
+                var result =
+                    await Xrm.WebApi.retrieveMultipleRecords(
+                        "cmc_enrollment",
+                        query
+                    );
+
+                console.log(
+                    "Enrollment API Result:",
+                    result
+                );
+
+                console.log(
+                    "Enrollment Records:",
+                    result.entities
+                );
+
+                console.log(
+                    "Total Enrollment records retrieved:",
+                    result.entities ? result.entities.length : 0
+                );
+
+                if (!result.entities) {
+
+                    throw new Error(
+                        "Enrollment API response does not contain an entities collection."
+                    );
+
+                }
+
+                console.table(
+                    result.entities.map(function (record) {
+
+                        return {
+                            EnrollmentId: record[enrollmentPrimaryId],
+                            EnrollmentName: record.cmc_name,
+                            EnrollmentNumber: record.cmcps_enrollmentnumber
+                        };
+
+                    })
+                );
+
+
+                // STEP 4: Populate Enrollment dropdown
+
+                enrollmentDropdown.innerHTML = "";
+
+                enrollmentDropdown.add(
+                    new Option("-- Select Enrollment --", "")
+                );
+
+                result.entities.forEach(function (record) {
+
+                    var enrollmentId =
+                        record[enrollmentPrimaryId];
+
+                    // Read directly from cmc_name.
+                    var enrollmentName =
+                        record.cmc_name;
+
+                    var enrollmentNumber =
+                        record.cmcps_enrollmentnumber;
+
+                    console.log(
+                        "Individual Enrollment:",
+                        {
+                            id: enrollmentId,
+                            cmc_name: enrollmentName,
+                            enrollmentNumber: enrollmentNumber,
+                            record: record
+                        }
+                    );
+
+                    var option =
+                        document.createElement("option");
+
+                    option.value =
+                        enrollmentId || "";
+
+                    if (
+                        enrollmentName !== null &&
+                        enrollmentName !== undefined &&
+                        String(enrollmentName).trim() !== ""
+                    ) {
+
+                        option.textContent =
+                            String(enrollmentName).trim();
+
+                    }
+                    else if (
+                        enrollmentNumber !== null &&
+                        enrollmentNumber !== undefined &&
+                        String(enrollmentNumber).trim() !== ""
+                    ) {
+
+                        option.textContent =
+                            "Enrollment " +
+                            String(enrollmentNumber).trim();
+
+                    }
+                    else {
+
+                        option.textContent =
+                            "Unnamed Enrollment (" +
+                            String(enrollmentId || "").substring(0, 8) +
+                            ")";
+
+                    }
+
+                    enrollmentDropdown.appendChild(option);
+
+                });
+
+                enrollmentDropdown.disabled = false;
+
+                isEnrollmentLoaded = true;
+
+
+                // STEP 5: Restore previous Enrollment selection
+
+                if (pendingEnrollmentSelection !== null) {
+
+                    enrollmentDropdown.value =
+                        String(pendingEnrollmentSelection);
+
+                    console.log(
+                        "Restored Enrollment selection:",
+                        pendingEnrollmentSelection
+                    );
+
+                    pendingEnrollmentSelection = null;
+
+                } else {
+
+                    // STEP 5b: Get Current Enrollment from Email To.
+                    await refreshEnrollmentFromTo();
+
+                }
+
+                enrollmentDropdown.disabled = true;
+
+                console.log(
+                    "Enrollment dropdown loaded successfully."
+                );
+
+                console.log(
+                    "Enrollment dropdown options:",
+                    Array.from(enrollmentDropdown.options).map(function (option) {
+
+                        return {
+                            value: option.value,
+                            text: option.text
+                        };
+
+                    })
+                );
+
+                clearErrorMessageIfPresent();
+
+            }
+            catch (error) {
+
+                enrollmentDropdown.innerHTML =
+                    '<option value="">Unable to load Enrollment</option>';
+
+                enrollmentDropdown.disabled = true;
+
+                isEnrollmentLoaded = false;
+
+                console.error(
+                    "Enrollment loading error:",
+                    error
+                );
+
+                showMessage(
+                    "Enrollment loading failed: " + error.message,
+                    true
+                );
+
+            }
+            finally {
+
+                isEnrollmentLoading = false;
+
+            }
+
+        }
+
+
+        // ============================================================
+        // RETURN CS ACTIVITY DATA TO PARENT FORM
+        // ============================================================
+
+        window.getCSActivityData = function () {
+
+            var communicationTypeDropdown =
+                document.getElementById("communicationType");
+
+            var communicationTypeValue =
+                communicationTypeDropdown &&
+                communicationTypeDropdown.value
+                    ? communicationTypeDropdown.value
+                    : null;
+
+
+            // Assignment Category
+
+            var assignmentCategoryDropdown =
+                document.getElementById("assignmentCategory");
+
+            var assignmentCategoryValue =
+                assignmentCategoryDropdown &&
+                assignmentCategoryDropdown.value !== ""
+                    ? Number(assignmentCategoryDropdown.value)
+                    : null;
+
+
+            // Enrollment GUID
+
+            var enrollmentDropdown =
+                document.getElementById("enrollment");
+
+            var enrollmentId =
+                enrollmentDropdown &&
+                enrollmentDropdown.value
+                    ? enrollmentDropdown.value
+                    : null;
+
+
+            // Return all collected values
+
+            var activityData = {
+
+                audience: selectedAudienceValues.slice(),
+
+                communicationType: communicationTypeValue,
+
+                assignmentCategory: assignmentCategoryValue,
+
+                enrollmentId: enrollmentId,
+
+                enrollmentEntitySetName:
+                    enrollmentEntitySetName,
+
+                enrollmentPrimaryId:
+                    enrollmentPrimaryId,
+
+                enrollmentNavigationProperty:
+                    enrollmentNavigationProperty,
+
+                isReady:
+                    isAudienceLoaded &&
+                    isCommunicationTypeLoaded &&
+                    isAssignmentCategoryLoaded &&
+                    isEnrollmentLoaded
+
+            };
+
+            console.log(
+                "CS Activity: Complete collected form data:",
+                activityData
+            );
+
+            return activityData;
+
+        };
+
+
+        // ============================================================
+        // INITIAL LOADING
+        // ============================================================
+
+        loadAudience();
+        loadCommunicationType();
+        loadAssignmentCategory();
+        loadEnrollment();
+
+        window.onload = function () {
+
+            loadAudience();
+            loadCommunicationType();
+            loadAssignmentCategory();
+            loadEnrollment();
+
+        };
+
+    </script>
+
+</body>
+</html>

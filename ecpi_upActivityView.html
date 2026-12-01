@@ -1,0 +1,2558 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>UP Activity</title>
+
+    <style>
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            padding: 15px;
+            color: #333;
+            background-color: #ffffff;
+            font-size: 14px;
+        }
+
+        h3 {
+            font-size: 18px;
+            font-weight: 600;
+            margin: 5px 0 20px 0;
+        }
+
+        .form-container {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            width: 100%;
+        }
+
+        .field {
+            display: grid;
+            grid-template-columns: 215px minmax(0, 1fr);
+            align-items: center;
+            gap: 15px;
+            width: 100%;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: 400;
+            color: #333333;
+        }
+
+        label .required-indicator {
+            color: #d13438;
+            margin-left: 2px;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        input,
+        select {
+            width: 100%;
+            height: 40px;
+            padding: 8px 12px;
+            box-sizing: border-box;
+            background-color: #f3f3f3;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            color: #333333;
+            font-family: "Segoe UI", Arial, sans-serif;
+            font-size: 14px;
+            outline: none;
+        }
+
+        input:hover,
+        select:hover {
+            background-color: #eeeeee;
+        }
+
+        input:focus,
+        select:focus {
+            background-color: #ffffff;
+            border: 1px solid #0078d4;
+        }
+
+        input:disabled,
+        select:disabled {
+            background-color: #f3f3f3;
+            color: #888888;
+            cursor: not-allowed;
+        }
+
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            padding: 0;
+            accent-color: #0078d4;
+            cursor: pointer;
+        }
+
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            min-height: 40px;
+        }
+
+        .actions {
+            margin-top: 20px;
+            padding-left: 230px;
+        }
+
+        button {
+            background-color: #0078d4;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 24px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #106ebe;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #message {
+            margin-top: 15px;
+            font-size: 13px;
+            white-space: pre-wrap;
+        }
+
+        #retryButton {
+            display: none;
+            margin-top: 10px;
+        }
+
+        .conditional-field {
+            display: none;
+        }
+
+        @media (max-width: 600px) {
+            .field {
+                grid-template-columns: 1fr;
+                gap: 6px;
+            }
+
+            .actions {
+                padding-left: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h3>UP Activity Details</h3>
+
+    <div class="form-container">
+
+        <!-- Communication Type (read-only, derived from the hosting form's table) -->
+        <div class="field">
+            <label for="communicationType">
+                Communication Type
+            </label>
+
+            <select id="communicationType" disabled>
+                <option value="">Loading Communication Type...</option>
+            </select>
+        </div>
+
+        <!-- Audience -->
+        <div class="field">
+            <label for="audience">
+                Audience
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="visually-hidden">(required)</span>
+            </label>
+
+            <select id="audience" required aria-required="true" disabled>
+                <option value="">--Select--</option>
+            </select>
+        </div>
+
+        <!-- Activity Category -->
+        <div class="field conditional-field" id="activityCategoryField">
+            <label for="activityCategory">
+                Activity Category
+                <span class="required-indicator" aria-hidden="true">*</span>
+                <span class="visually-hidden">(required)</span>
+            </label>
+
+            <select id="activityCategory" required aria-required="true" disabled>
+                <option value="">--Select--</option>
+            </select>
+        </div>
+
+        <!-- Save Activity as Completed -->
+        <div class="field conditional-field" id="completedField">
+            <label for="saveActivityAsCompleted">
+                Save activity as completed?
+            </label>
+
+            <select id="saveActivityAsCompleted" disabled>
+                <option value="">--Select--</option>
+            </select>
+        </div>
+
+        <!-- Status Reason -->
+        <div class="field conditional-field" id="statusReasonField">
+            <label for="statusReason">
+                Status Reason
+            </label>
+
+            <select id="statusReason" disabled>
+                <option value="">--Select--</option>
+            </select>
+        </div>
+
+    </div>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <button
+        type="button"
+        id="retryButton"
+        onclick="loadUPActivityOptions(true)">
+        Retry Loading Options
+    </button>
+
+    <script type="text/javascript">
+
+        "use strict";
+
+
+        // =====================================================
+        // CONFIGURATION
+        // =====================================================
+
+        var CONFIG = {
+            entityLogicalName: "ecpi_upactivity",
+            audienceAttribute: "ecpi_audienceup",
+            activityCategoryAttribute: "ecpi_activitycategoryup",
+            communicationTypeAttribute: "ecpi_communicationtype",
+            saveActivityAsCompletedAttribute: "ecpi_saveactivityascompleted",
+            statusReasonAttribute: "statuscode",
+            apiVersion: "v9.2",
+            requestTimeout: 30000,
+            xrmRetryAttempts: 10,
+            xrmRetryDelayMs: 300,
+
+            // "Save activity as completed?" is forced to No and disabled
+            // when the UP view is hosted on these tables only.
+            lockCompletedOnHosts: ["email"],
+
+            // Hosting table logical name -> Communication Type option LABEL.
+            // Checked first; the Display Name match is used only when no entry exists.
+            communicationTypeByEntity: {
+                "trd_textmessage": "SMS/Text Message",
+                "appointment": "Video Call"
+            }
+
+        };
+
+
+        // =====================================================
+        // HIDDEN / IMPORT-ONLY OPTIONS
+        // (Provisional: verify against live metadata.)
+        // =====================================================
+
+        var ECPI_HIDDEN = {
+            communicationType: [710990007], // Historical Import (Admin)
+            audience: [624650004],          // Historical (Admin) Audience
+            assignmentCategory: [624650023] // Historical (Admin) Activity Category
+        };
+
+
+        // =====================================================
+        // COMMUNICATION TYPE -> AUDIENCE -> ACTIVITY CATEGORY MAP
+        // =====================================================
+
+        var ECPI_FILTER_MAP = {
+            710990003: { // Email
+                624650001: [624650004, 624650005, 624650009, 624650012, 624650016, 624650029],
+                624650003: [624650012, 624650016, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650028, 624650029, 624650030],
+                624650000: [624650029]
+            },
+            624650001: { // Event
+                624650000: [624650002, 624650006, 624650007, 624650014, 624650015, 624650019, 624650029],
+                624650003: [624650031],
+                624650001: [624650002, 624650029],
+                624650002: [624650029]
+            },
+            710990002: { // In-Person Meeting
+                624650003: [624650001, 624650008, 624650010, 624650011, 624650017, 624650018, 624650020, 624650021, 624650029],
+                624650000: [624650003, 624650022, 624650029],
+                624650001: [624650003, 624650013, 624650021, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650029]
+            },
+            710990006: { // LinkedIn Message
+                624650003: [624650012, 624650016, 624650029],
+                624650001: [624650012, 624650016, 624650029],
+                624650000: [624650029],
+                624650002: [624650029]
+            },
+            710990000: { // Phone Call
+                624650001: [624650004, 624650005, 624650009, 624650012, 624650016, 624650029],
+                624650003: [624650012, 624650016, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650029],
+                624650000: [624650029]
+            },
+            710990001: { // SMS / Text Message
+                624650001: [624650004, 624650005, 624650009, 624650012, 624650016, 624650029],
+                624650003: [624650012, 624650016, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650029],
+                624650000: [624650029]
+            },
+            710990004: { // Teams Message
+                624650001: [624650004, 624650005, 624650009, 624650012, 624650016, 624650029],
+                624650003: [624650012, 624650016, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650029],
+                624650000: [624650029]
+            },
+            710990005: { // Virtual Meeting
+                624650003: [624650001, 624650008, 624650010, 624650011, 624650017, 624650018, 624650020, 624650021, 624650029],
+                624650000: [624650003, 624650022, 624650029],
+                624650001: [624650003, 624650013, 624650021, 624650029],
+                624650002: [624650024, 624650025, 624650026, 624650027, 624650029]
+            },
+            710990007: {} // Historical Import (hidden)
+        };
+
+
+        // =====================================================
+        // STORE DATAVERSE OPTIONS
+        // =====================================================
+
+        var audienceOptions = [];
+        var activityCategoryOptions = [];
+        var communicationTypeOptions = [];
+        var statusReasonOptions = [];
+        var completedOptions = [];
+
+        var isInitialized = false;
+        var isLoadingOptions = false;
+
+        var pendingUPActivitySelection = null;
+
+        var derivedCommunicationType = null;
+
+
+        // =====================================================
+        // HOST FORM CONTEXT
+        // =====================================================
+
+        var hostFormContext = null;
+
+        window.setHostFormContext = function (formContext) {
+
+            if (!formContext) {
+                console.warn(
+                    "setHostFormContext was called with an empty formContext."
+                );
+                return;
+            }
+
+            hostFormContext = formContext;
+
+            console.info(
+                "UP Activity: host formContext received from parent form."
+            );
+        };
+
+        function getParentFormContext() {
+
+            if (hostFormContext) {
+                return hostFormContext;
+            }
+
+            try {
+
+                var xrm = tryGetXrmOnce();
+
+                if (xrm && xrm.Page) {
+
+                    console.warn(
+                        "UP Activity: falling back to deprecated Xrm.Page. " +
+                        "Update the host form to call " +
+                        "setHostFormContext(formContext) instead."
+                    );
+
+                    return xrm.Page;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access the deprecated Xrm.Page fallback.",
+                    error
+                );
+
+            }
+
+            console.error("Host form context is unavailable.");
+
+            return null;
+        }
+
+
+        // =====================================================
+        // GET XRM FROM PARENT FORM
+        // =====================================================
+
+        function tryGetXrmOnce() {
+
+            try {
+
+                if (window.parent && window.parent.Xrm) {
+                    return window.parent.Xrm;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access Xrm through parent window.",
+                    error
+                );
+
+            }
+
+            try {
+
+                if (window.top && window.top.Xrm) {
+                    return window.top.Xrm;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access Xrm through top window.",
+                    error
+                );
+
+            }
+
+            try {
+
+                if (window.Xrm) {
+                    return window.Xrm;
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to access Xrm through current window.",
+                    error
+                );
+
+            }
+
+            return null;
+        }
+
+
+        // =====================================================
+        // GET XRM WITH RETRY
+        // =====================================================
+
+        function getXrmWithRetry(maxAttempts, delayMs) {
+
+            return new Promise(function (resolve, reject) {
+
+                var attempt = 0;
+
+                function tryOnce() {
+
+                    var xrm = tryGetXrmOnce();
+
+                    if (
+                        xrm &&
+                        xrm.Utility &&
+                        typeof xrm.Utility.getGlobalContext === "function"
+                    ) {
+                        resolve(xrm);
+                        return;
+                    }
+
+                    attempt++;
+
+                    if (attempt >= maxAttempts) {
+
+                        reject(
+                            new Error(
+                                "Dataverse Xrm context is unavailable."
+                            )
+                        );
+
+                        return;
+                    }
+
+                    setTimeout(tryOnce, delayMs);
+
+                }
+
+                tryOnce();
+
+            });
+
+        }
+
+
+        // =====================================================
+        // GET CHOICE OPTIONS FROM DATAVERSE METADATA
+        // =====================================================
+
+        function getChoiceOptions(
+            entityLogicalName,
+            attributeLogicalName
+        ) {
+
+            return getXrmWithRetry(
+                CONFIG.xrmRetryAttempts,
+                CONFIG.xrmRetryDelayMs
+            ).then(function (xrm) {
+
+                return new Promise(function (resolve, reject) {
+
+                    var clientUrl;
+
+                    try {
+
+                        clientUrl =
+                            xrm.Utility.getGlobalContext().getClientUrl();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to retrieve the Dataverse organization URL."
+                            )
+                        );
+
+                        return;
+                    }
+
+                    if (!clientUrl) {
+
+                        reject(
+                            new Error(
+                                "Dataverse organization URL is empty."
+                            )
+                        );
+
+                        return;
+                    }
+
+                    var url =
+                        clientUrl +
+                        "/api/data/" +
+                        CONFIG.apiVersion +
+                        "/EntityDefinitions(LogicalName='" +
+                        entityLogicalName +
+                        "')/Attributes(LogicalName='" +
+                        attributeLogicalName +
+                        "')/Microsoft.Dynamics.CRM.PicklistAttributeMetadata" +
+                        "?$select=LogicalName&$expand=OptionSet($select=Options)";
+
+                    var request = new XMLHttpRequest();
+
+                    request.open("GET", url, true);
+
+                    request.timeout = CONFIG.requestTimeout;
+
+                    request.setRequestHeader("Accept", "application/json");
+                    request.setRequestHeader("OData-MaxVersion", "4.0");
+                    request.setRequestHeader("OData-Version", "4.0");
+
+                    request.onreadystatechange = function () {
+
+                        if (request.readyState !== 4) {
+                            return;
+                        }
+
+                        if (
+                            request.status >= 200 &&
+                            request.status < 300
+                        ) {
+
+                            try {
+
+                                var response =
+                                    JSON.parse(request.responseText);
+
+                                if (
+                                    !response.OptionSet ||
+                                    !Array.isArray(response.OptionSet.Options)
+                                ) {
+
+                                    reject(
+                                        new Error(
+                                            "Choice options were not found for attribute: " +
+                                            attributeLogicalName
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                var options =
+                                    response.OptionSet.Options;
+
+                                var formattedOptions = [];
+
+                                options.forEach(function (option) {
+
+                                    if (
+                                        !option ||
+                                        typeof option.Value !== "number"
+                                    ) {
+
+                                        console.warn(
+                                            "Skipping invalid option for " +
+                                            attributeLogicalName,
+                                            option
+                                        );
+
+                                        return;
+                                    }
+
+                                    var label = "";
+
+                                    if (option.Label) {
+
+                                        if (
+                                            option.Label.UserLocalizedLabel &&
+                                            option.Label.UserLocalizedLabel.Label
+                                        ) {
+
+                                            label =
+                                                option.Label.UserLocalizedLabel.Label;
+
+                                        } else if (
+                                            Array.isArray(
+                                                option.Label.LocalizedLabels
+                                            ) &&
+                                            option.Label.LocalizedLabels.length > 0
+                                        ) {
+
+                                            label =
+                                                option.Label.LocalizedLabels[0].Label;
+
+                                        }
+                                    }
+
+                                    if (!label) {
+
+                                        console.warn(
+                                            "Option label is missing for value " +
+                                            option.Value +
+                                            " in " +
+                                            attributeLogicalName
+                                        );
+
+                                        return;
+                                    }
+
+                                    formattedOptions.push({
+                                        value: String(option.Value),
+                                        text: label
+                                    });
+
+                                });
+
+                                if (formattedOptions.length === 0) {
+
+                                    reject(
+                                        new Error(
+                                            "No valid labeled options were returned for " +
+                                            attributeLogicalName
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                resolve(formattedOptions);
+
+                            } catch (error) {
+
+                                reject(
+                                    new Error(
+                                        "Unable to process metadata for " +
+                                        attributeLogicalName +
+                                        ": " +
+                                        error.message
+                                    )
+                                );
+
+                            }
+
+                        } else {
+
+                            reject(
+                                new Error(
+                                    "Metadata request failed." +
+                                    "\nAttribute: " + attributeLogicalName +
+                                    "\nHTTP Status: " + request.status +
+                                    "\nResponse: " + request.responseText
+                                )
+                            );
+
+                        }
+                    };
+
+                    request.onerror = function () {
+
+                        reject(
+                            new Error(
+                                "Network error while retrieving metadata for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    request.ontimeout = function () {
+
+                        reject(
+                            new Error(
+                                "Metadata request timed out for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    request.onabort = function () {
+
+                        reject(
+                            new Error(
+                                "Metadata request was cancelled for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    try {
+
+                        request.send();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to send metadata request for " +
+                                attributeLogicalName +
+                                ": " +
+                                error.message
+                            )
+                        );
+
+                    }
+
+                });
+
+            });
+        }
+
+
+        // =====================================================
+        // GET BOOLEAN OPTIONS FROM DATAVERSE METADATA
+        // =====================================================
+
+        function getBooleanOptions(attributeLogicalName) {
+
+            return getXrmWithRetry(
+                CONFIG.xrmRetryAttempts,
+                CONFIG.xrmRetryDelayMs
+            ).then(function (xrm) {
+
+                return new Promise(function (resolve, reject) {
+
+                    var clientUrl;
+
+                    try {
+
+                        clientUrl =
+                            xrm.Utility.getGlobalContext().getClientUrl();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to retrieve the Dataverse organization URL for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                        return;
+                    }
+
+                    var url =
+                        clientUrl +
+                        "/api/data/" + CONFIG.apiVersion +
+                        "/EntityDefinitions(LogicalName='" +
+                        CONFIG.entityLogicalName +
+                        "')/Attributes(LogicalName='" +
+                        attributeLogicalName +
+                        "')/Microsoft.Dynamics.CRM.BooleanAttributeMetadata" +
+                        "?$select=LogicalName&$expand=OptionSet";
+
+                    var request = new XMLHttpRequest();
+
+                    request.open("GET", url, true);
+                    request.timeout = CONFIG.requestTimeout;
+
+                    request.setRequestHeader("Accept", "application/json");
+                    request.setRequestHeader("OData-MaxVersion", "4.0");
+                    request.setRequestHeader("OData-Version", "4.0");
+
+                    request.onreadystatechange = function () {
+
+                        if (request.readyState !== 4) {
+                            return;
+                        }
+
+                        if (
+                            request.status >= 200 &&
+                            request.status < 300
+                        ) {
+
+                            try {
+
+                                var response =
+                                    JSON.parse(request.responseText);
+
+                                function getLabel(option) {
+
+                                    if (!option || !option.Label) {
+                                        return "";
+                                    }
+
+                                    if (option.Label.UserLocalizedLabel) {
+                                        return option.Label.UserLocalizedLabel.Label;
+                                    }
+
+                                    if (
+                                        option.Label.LocalizedLabels &&
+                                        option.Label.LocalizedLabels.length > 0
+                                    ) {
+                                        return option.Label.LocalizedLabels[0].Label;
+                                    }
+
+                                    return "";
+                                }
+
+                                var trueOption =
+                                    response.OptionSet &&
+                                    response.OptionSet.TrueOption;
+
+                                var falseOption =
+                                    response.OptionSet &&
+                                    response.OptionSet.FalseOption;
+
+                                if (!trueOption || !falseOption) {
+
+                                    reject(
+                                        new Error(
+                                            "TrueOption/FalseOption not found for " +
+                                            attributeLogicalName
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                var options = [
+                                    { value: "true", text: getLabel(trueOption) },
+                                    { value: "false", text: getLabel(falseOption) }
+                                ].filter(function (option) {
+                                    return option.text !== "";
+                                });
+
+                                if (options.length !== 2) {
+
+                                    reject(
+                                        new Error(
+                                            "Unable to retrieve both Boolean labels for " +
+                                            attributeLogicalName
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                resolve(options);
+
+                            } catch (error) {
+
+                                reject(
+                                    new Error(
+                                        "Unable to process Boolean metadata for " +
+                                        attributeLogicalName +
+                                        ": " + error.message
+                                    )
+                                );
+
+                            }
+
+                        } else {
+
+                            reject(
+                                new Error(
+                                    "Boolean metadata request failed for " +
+                                    attributeLogicalName +
+                                    ". HTTP Status: " + request.status
+                                )
+                            );
+
+                        }
+                    };
+
+                    request.onerror = function () {
+
+                        reject(
+                            new Error(
+                                "Network error while retrieving Boolean metadata for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    request.ontimeout = function () {
+
+                        reject(
+                            new Error(
+                                "Boolean metadata request timed out for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    request.onabort = function () {
+
+                        reject(
+                            new Error(
+                                "Boolean metadata request was cancelled for " +
+                                attributeLogicalName
+                            )
+                        );
+
+                    };
+
+                    try {
+
+                        request.send();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to send Boolean metadata request for " +
+                                attributeLogicalName +
+                                ": " + error.message
+                            )
+                        );
+
+                    }
+
+                });
+
+            });
+        }
+
+
+        // =====================================================
+        // GET STATUS REASON OPTIONS FROM DATAVERSE
+        // =====================================================
+
+        function getStatusReasonOptions() {
+
+            return getXrmWithRetry(
+                CONFIG.xrmRetryAttempts,
+                CONFIG.xrmRetryDelayMs
+            ).then(function (xrm) {
+
+                return new Promise(function (resolve, reject) {
+
+                    var clientUrl;
+
+                    try {
+
+                        clientUrl =
+                            xrm.Utility.getGlobalContext().getClientUrl();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to retrieve the Dataverse organization URL for Status Reason."
+                            )
+                        );
+
+                        return;
+                    }
+
+                    var url =
+                        clientUrl +
+                        "/api/data/" +
+                        CONFIG.apiVersion +
+                        "/EntityDefinitions(LogicalName='" +
+                        CONFIG.entityLogicalName +
+                        "')/Attributes(LogicalName='" +
+                        CONFIG.statusReasonAttribute +
+                        "')/Microsoft.Dynamics.CRM.StatusAttributeMetadata" +
+                        "?$select=LogicalName&$expand=OptionSet($select=Options)";
+
+                    var request = new XMLHttpRequest();
+
+                    request.open("GET", url, true);
+
+                    request.timeout = CONFIG.requestTimeout;
+
+                    request.setRequestHeader("Accept", "application/json");
+                    request.setRequestHeader("OData-MaxVersion", "4.0");
+                    request.setRequestHeader("OData-Version", "4.0");
+
+                    request.onreadystatechange = function () {
+
+                        if (request.readyState !== 4) {
+                            return;
+                        }
+
+                        if (
+                            request.status >= 200 &&
+                            request.status < 300
+                        ) {
+
+                            try {
+
+                                var response =
+                                    JSON.parse(request.responseText);
+
+                                if (
+                                    !response.OptionSet ||
+                                    !Array.isArray(response.OptionSet.Options)
+                                ) {
+
+                                    reject(
+                                        new Error(
+                                            "Status Reason options were not returned."
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                var formattedOptions = [];
+
+                                response.OptionSet.Options.forEach(
+                                    function (option) {
+
+                                        if (
+                                            !option ||
+                                            typeof option.Value !== "number"
+                                        ) {
+                                            return;
+                                        }
+
+                                        var label = "";
+
+                                        if (option.Label) {
+
+                                            if (
+                                                option.Label.UserLocalizedLabel &&
+                                                option.Label.UserLocalizedLabel.Label
+                                            ) {
+
+                                                label =
+                                                    option.Label.UserLocalizedLabel.Label;
+
+                                            } else if (
+                                                Array.isArray(option.Label.LocalizedLabels) &&
+                                                option.Label.LocalizedLabels.length > 0
+                                            ) {
+
+                                                label =
+                                                    option.Label.LocalizedLabels[0].Label;
+
+                                            }
+                                        }
+
+                                        if (!label) {
+                                            return;
+                                        }
+
+                                        formattedOptions.push({
+
+                                            value: String(option.Value),
+
+                                            text: label,
+
+                                            // State: Open (0), Completed (1), etc.
+                                            state: typeof option.State === "number"
+                                                ? option.State
+                                                : null
+
+                                        });
+
+                                    }
+                                );
+
+                                if (formattedOptions.length === 0) {
+
+                                    reject(
+                                        new Error(
+                                            "No valid Status Reason options were returned."
+                                        )
+                                    );
+
+                                    return;
+                                }
+
+                                resolve(formattedOptions);
+
+                            } catch (error) {
+
+                                reject(
+                                    new Error(
+                                        "Unable to process Status Reason metadata: " +
+                                        error.message
+                                    )
+                                );
+
+                            }
+
+                        } else {
+
+                            reject(
+                                new Error(
+                                    "Status Reason metadata request failed." +
+                                    "\nHTTP Status: " + request.status +
+                                    "\nResponse: " + request.responseText
+                                )
+                            );
+
+                        }
+                    };
+
+                    request.onerror = function () {
+
+                        reject(
+                            new Error(
+                                "Network error while retrieving Status Reason options."
+                            )
+                        );
+
+                    };
+
+                    request.ontimeout = function () {
+
+                        reject(
+                            new Error(
+                                "Status Reason metadata request timed out."
+                            )
+                        );
+
+                    };
+
+                    request.onabort = function () {
+
+                        reject(
+                            new Error(
+                                "Status Reason metadata request was cancelled."
+                            )
+                        );
+
+                    };
+
+                    try {
+
+                        request.send();
+
+                    } catch (error) {
+
+                        reject(
+                            new Error(
+                                "Unable to send Status Reason metadata request: " +
+                                error.message
+                            )
+                        );
+
+                    }
+
+                });
+
+            });
+        }
+
+
+        // =====================================================
+        // NORMALIZE LABEL FOR COMPARISON
+        // =====================================================
+
+        function normalizeCommunicationTypeLabel(label) {
+
+            return String(label || "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "");
+
+        }
+
+
+        // =====================================================
+        // IDENTIFY HOSTING FORM TABLE
+        // =====================================================
+
+        function getParentEntityName() {
+
+            var formContext = getParentFormContext();
+
+            try {
+
+                if (
+                    formContext &&
+                    formContext.data &&
+                    formContext.data.entity &&
+                    typeof formContext.data.entity.getEntityName === "function"
+                ) {
+
+                    return formContext.data.entity.getEntityName()
+                        .toLowerCase();
+
+                }
+
+            } catch (error) {
+
+                console.warn(
+                    "Unable to retrieve the hosting entity name.",
+                    error
+                );
+
+            }
+
+            console.warn("Unable to identify the hosting form table.");
+
+            return null;
+        }
+
+
+        // =====================================================
+        // DYNAMICALLY RETRIEVE THE HOSTING TABLE'S DISPLAY NAME
+        // =====================================================
+
+        function getHostingEntityDisplayName(entityLogicalName) {
+
+            if (!entityLogicalName) {
+                return Promise.resolve(null);
+            }
+
+            return getXrmWithRetry(
+                CONFIG.xrmRetryAttempts,
+                CONFIG.xrmRetryDelayMs
+            ).then(function (xrm) {
+
+                var clientUrl =
+                    xrm.Utility.getGlobalContext().getClientUrl();
+
+                var url =
+                    clientUrl +
+                    "/api/data/" + CONFIG.apiVersion +
+                    "/EntityDefinitions(LogicalName='" +
+                    entityLogicalName +
+                    "')?$select=DisplayName";
+
+                return fetch(url, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "OData-Version": "4.0",
+                        "OData-MaxVersion": "4.0"
+                    },
+                    credentials: "same-origin"
+                });
+
+            }).then(function (response) {
+
+                if (!response.ok) {
+
+                    console.warn(
+                        "Unable to retrieve Display Name for hosting table: " +
+                        entityLogicalName +
+                        ". HTTP status: " + response.status
+                    );
+
+                    return null;
+                }
+
+                return response.json();
+
+            }).then(function (entityMetadata) {
+
+                if (!entityMetadata) {
+                    return null;
+                }
+
+                if (
+                    entityMetadata.DisplayName &&
+                    entityMetadata.DisplayName.UserLocalizedLabel &&
+                    entityMetadata.DisplayName.UserLocalizedLabel.Label
+                ) {
+
+                    return entityMetadata.DisplayName.UserLocalizedLabel.Label;
+
+                }
+
+                if (
+                    entityMetadata.DisplayName &&
+                    Array.isArray(entityMetadata.DisplayName.LocalizedLabels) &&
+                    entityMetadata.DisplayName.LocalizedLabels.length > 0
+                ) {
+
+                    return entityMetadata.DisplayName.LocalizedLabels[0].Label;
+
+                }
+
+                console.warn(
+                    "Display Name metadata was empty for hosting table: " +
+                    entityLogicalName
+                );
+
+                return null;
+
+            }).catch(function (error) {
+
+                console.warn(
+                    "Error retrieving Display Name for hosting table: " +
+                    entityLogicalName,
+                    error
+                );
+
+                return null;
+
+            });
+
+        }
+
+
+        // =====================================================
+        // FIND A COMMUNICATION TYPE OPTION BY LABEL
+        // =====================================================
+
+        function findCommunicationTypeOption(label) {
+
+            var normalizedLabel =
+                normalizeCommunicationTypeLabel(label);
+
+            return communicationTypeOptions.find(function (option) {
+
+                return normalizeCommunicationTypeLabel(option.text) ===
+                    normalizedLabel;
+
+            });
+
+        }
+
+
+        // =====================================================
+        // DERIVE COMMUNICATION TYPE
+        // 1) Override by hosting table logical name
+        // 2) Fallback: hosting table Display Name = option label
+        // =====================================================
+
+        function deriveCommunicationType() {
+
+            derivedCommunicationType = null;
+
+            var entityLogicalName = getParentEntityName();
+
+            console.log(
+                "UP Activity - Hosting entity logical name:",
+                entityLogicalName
+            );
+
+            // Log every available option so labels and values are visible
+            console.log("UP Activity - Communication Type options:");
+            console.table(communicationTypeOptions);
+
+            if (!entityLogicalName) {
+                return Promise.resolve(null);
+            }
+
+            // 1) Explicit override by logical name
+            var overrideLabel =
+                CONFIG.communicationTypeByEntity[entityLogicalName];
+
+            if (overrideLabel) {
+
+                var overrideOption =
+                    findCommunicationTypeOption(overrideLabel);
+
+                if (overrideOption) {
+
+                    derivedCommunicationType =
+                        Number(overrideOption.value);
+
+                    console.log(
+                        "UP Activity - Derived Communication Type (override):",
+                        {
+                            hostingEntity: entityLogicalName,
+                            label: overrideOption.text,
+                            value: derivedCommunicationType
+                        }
+                    );
+
+                    return Promise.resolve(derivedCommunicationType);
+                }
+
+                console.warn(
+                    "Override label not found in Communication Type options: " +
+                    overrideLabel +
+                    ". Falling back to Display Name matching."
+                );
+            }
+
+            // 2) Fallback: match the table's Display Name to an option label
+            return getHostingEntityDisplayName(entityLogicalName)
+                .then(function (displayName) {
+
+                    if (!displayName) {
+
+                        console.warn(
+                            "Unable to retrieve a Display Name for hosting table:",
+                            entityLogicalName
+                        );
+
+                        return null;
+                    }
+
+                    var matchingOption =
+                        findCommunicationTypeOption(displayName);
+
+                    if (!matchingOption) {
+
+                        console.warn(
+                            "No Communication Type choice matches the hosting " +
+                            "table's Display Name.",
+                            {
+                                hostingEntity: entityLogicalName,
+                                displayName: displayName
+                            }
+                        );
+
+                        return null;
+                    }
+
+                    derivedCommunicationType = Number(matchingOption.value);
+
+                    console.log(
+                        "UP Activity - Derived Communication Type (display name):",
+                        {
+                            hostingEntity: entityLogicalName,
+                            displayName: displayName,
+                            value: derivedCommunicationType
+                        }
+                    );
+
+                    return derivedCommunicationType;
+
+                });
+
+        }
+
+
+        // =====================================================
+        // POPULATE THE COMMUNICATION TYPE DROPDOWN (READ-ONLY)
+        // =====================================================
+
+        function populateCommunicationTypeDropdown() {
+
+            var dropdown =
+                document.getElementById("communicationType");
+
+            dropdown.innerHTML = "";
+
+            dropdown.add(
+                new Option("--Select--", "")
+            );
+
+            communicationTypeOptions
+                .filter(function (option) {
+
+                    return ECPI_HIDDEN.communicationType.indexOf(
+                        Number(option.value)
+                    ) === -1;
+
+                })
+                .forEach(function (option) {
+
+                    dropdown.add(
+                        new Option(option.text, option.value)
+                    );
+
+                });
+
+            if (
+                derivedCommunicationType !== null &&
+                derivedCommunicationType !== undefined
+            ) {
+
+                dropdown.value = String(derivedCommunicationType);
+
+            }
+
+            dropdown.disabled = true;
+
+        }
+
+
+        // =====================================================
+        // POPULATE DROPDOWN
+        // =====================================================
+
+        function populateDropdown(elementId, options) {
+
+            var dropdown =
+                document.getElementById(elementId);
+
+            if (!dropdown) {
+
+                throw new Error(
+                    "Dropdown element not found: " + elementId
+                );
+
+            }
+
+            dropdown.innerHTML = "";
+
+            dropdown.add(
+                new Option("--Select--", "")
+            );
+
+            options.forEach(function (option) {
+
+                dropdown.add(
+                    new Option(option.text, option.value)
+                );
+
+            });
+
+            dropdown.disabled = false;
+        }
+
+
+        // =====================================================
+        // SELECT DEFAULT OPTION BY TEXT
+        // =====================================================
+
+        function selectOptionByText(dropdownId, label) {
+
+            var dropdown = document.getElementById(dropdownId);
+
+            if (!dropdown) {
+                console.warn("Dropdown not found:", dropdownId);
+                return false;
+            }
+
+            for (var i = 0; i < dropdown.options.length; i++) {
+
+                if (
+                    dropdown.options[i].text.trim().toLowerCase() ===
+                    label.trim().toLowerCase()
+                ) {
+
+                    dropdown.selectedIndex = i;
+                    return true;
+                }
+            }
+
+            console.warn(
+                "Default option not found:",
+                label,
+                "Dropdown:",
+                dropdownId
+            );
+
+            return false;
+        }
+
+
+        // =====================================================
+        // RESET ACTIVITY CATEGORY
+        // =====================================================
+
+        function resetActivityCategory() {
+
+            var activityCategory =
+                document.getElementById("activityCategory");
+
+            activityCategory.innerHTML = "";
+
+            activityCategory.add(
+                new Option("--Select--", "")
+            );
+
+            activityCategory.disabled = true;
+
+            setActivityCategoryVisibility(false);
+        }
+
+
+        // =====================================================
+        // SHOW / HIDE ACTIVITY CATEGORY FIELD
+        // =====================================================
+
+        function setActivityCategoryVisibility(isVisible) {
+
+            var activityCategoryField =
+                document.getElementById("activityCategoryField");
+
+            activityCategoryField.style.display =
+                isVisible ? "grid" : "none";
+
+        }
+
+
+        // =====================================================
+        // SHOW / HIDE COMPLETION FIELDS
+        // =====================================================
+
+        function setCompletionFieldsVisibility(isVisible) {
+
+            var completedField =
+                document.getElementById("completedField");
+
+            var statusReasonField =
+                document.getElementById("statusReasonField");
+
+            completedField.style.display =
+                isVisible ? "grid" : "none";
+
+            statusReasonField.style.display =
+                isVisible ? "grid" : "none";
+
+            if (!isVisible) {
+
+                var completedDropdown =
+                    document.getElementById("saveActivityAsCompleted");
+
+                completedDropdown.value = "";
+                completedDropdown.disabled = true;
+
+                document.getElementById(
+                    "statusReason"
+                ).value = "";
+
+                document.getElementById(
+                    "statusReason"
+                ).disabled = true;
+
+            }
+
+        }
+
+
+        // =====================================================
+        // FILTER STATUS REASON BY STATE
+        // Open = state 0
+        // Completed = state 1
+        // =====================================================
+
+        function populateStatusReasonDropdown(
+            isCompleted,
+            selectedValue
+        ) {
+
+            var statusReason =
+                document.getElementById("statusReason");
+
+            statusReason.innerHTML = "";
+
+            statusReason.add(
+                new Option("--Select--", "")
+            );
+
+            var requiredState = isCompleted ? 1 : 0;
+
+            var filteredOptions =
+                statusReasonOptions.filter(function (option) {
+
+                    return option.state === requiredState;
+
+                });
+
+            filteredOptions.forEach(function (option) {
+
+                statusReason.add(
+                    new Option(option.text, option.value)
+                );
+
+            });
+
+            statusReason.disabled = false;
+
+            if (
+                selectedValue !== undefined &&
+                selectedValue !== null &&
+                selectedValue !== ""
+            ) {
+
+                var selectedOptionExists =
+                    filteredOptions.some(function (option) {
+
+                        return option.value === String(selectedValue);
+
+                    });
+
+                if (selectedOptionExists) {
+
+                    statusReason.value = String(selectedValue);
+
+                    return;
+
+                }
+
+            }
+
+            var preferredLabels = isCompleted
+                ? ["completed"]
+                : ["open"];
+
+            var preferredOption =
+                filteredOptions.find(function (option) {
+
+                    return preferredLabels.indexOf(
+                        normalizeCommunicationTypeLabel(option.text)
+                    ) !== -1;
+
+                });
+
+            if (preferredOption) {
+
+                statusReason.value = preferredOption.value;
+
+            } else if (filteredOptions.length > 0) {
+
+                statusReason.value = filteredOptions[0].value;
+
+            }
+
+        }
+
+
+        // =====================================================
+        // COMPLETED DROPDOWN CHANGE
+        // =====================================================
+
+        function saveActivityAsCompletedChanged() {
+
+            var completedDropdown =
+                document.getElementById("saveActivityAsCompleted");
+
+            populateStatusReasonDropdown(
+                completedDropdown.value === "true",
+                null
+            );
+
+        }
+
+
+        // =====================================================
+        // COMPLETED LOCK (EMAIL ONLY)
+        //
+        // On the hosting tables listed in CONFIG.lockCompletedOnHosts
+        // (currently only "email"), "Save activity as completed?" is
+        // forced to No and disabled. Other forms keep it editable.
+        // =====================================================
+
+        function isCompletedLockedForHost() {
+
+            // Locked to "No" on every hosting table
+            return true;
+        }
+
+
+        function lockSaveActivityAsCompletedToNo() {
+
+            var completedDropdown =
+                document.getElementById("saveActivityAsCompleted");
+
+            if (!isCompletedLockedForHost()) {
+
+                completedDropdown.disabled = false;
+
+                return false;
+            }
+
+            if (!selectOptionByText("saveActivityAsCompleted", "No")) {
+
+                // Fallback if the label differs from "No"
+                completedDropdown.value = "false";
+            }
+
+            completedDropdown.disabled = true;
+
+            return true;
+        }
+
+
+        // =====================================================
+        // FILTER ACTIVITY CATEGORY BASED ON COMMUNICATION TYPE +
+        // AUDIENCE (ECPI_FILTER_MAP), WITH HIDDEN-VALUE PRUNING
+        // =====================================================
+
+        function audienceChanged() {
+
+            try {
+
+                var audience =
+                    document.getElementById("audience");
+
+                var activityCategory =
+                    document.getElementById("activityCategory");
+
+                var selectedAudience = audience.value;
+
+                resetActivityCategory();
+
+                setCompletionFieldsVisibility(false);
+
+                if (!selectedAudience) {
+
+                    window.setUPActivityMessage("", false);
+                    return;
+
+                }
+
+                if (
+                    derivedCommunicationType === null ||
+                    derivedCommunicationType === undefined
+                ) {
+
+                    console.warn(
+                        "Cannot filter Activity Category: Communication " +
+                        "Type has not been determined."
+                    );
+
+                    window.setUPActivityMessage(
+                        "Activity Category is unavailable because Communication " +
+                        "Type could not be determined for this record.",
+                        true
+                    );
+
+                    return;
+                }
+
+                var commTypeMap =
+                    ECPI_FILTER_MAP[derivedCommunicationType] || {};
+
+                var allowedCategories =
+                    commTypeMap[selectedAudience];
+
+                if (!Array.isArray(allowedCategories)) {
+
+                    console.warn(
+                        "No Activity Category mapping found for Communication " +
+                        "Type + Audience combination:",
+                        {
+                            communicationType: derivedCommunicationType,
+                            audience: selectedAudience
+                        }
+                    );
+
+                    window.setUPActivityMessage(
+                        "No Activity Categories are configured for the selected Audience.",
+                        false
+                    );
+
+                    return;
+                }
+
+                var filteredOptions =
+                    activityCategoryOptions.filter(
+                        function (option) {
+
+                            var optionValue = Number(option.value);
+
+                            return (
+                                allowedCategories.indexOf(optionValue) !== -1 &&
+                                ECPI_HIDDEN.assignmentCategory.indexOf(optionValue) === -1
+                            );
+
+                        }
+                    );
+
+                if (filteredOptions.length === 0) {
+
+                    console.warn(
+                        "No matching Activity Category options found.",
+                        {
+                            communicationType: derivedCommunicationType,
+                            audience: selectedAudience,
+                            allowedCategories: allowedCategories,
+                            availableOptions: activityCategoryOptions
+                        }
+                    );
+
+                    window.setUPActivityMessage(
+                        "No Activity Categories are available for the selected Audience.",
+                        false
+                    );
+
+                    return;
+                }
+
+                filteredOptions.forEach(function (option) {
+
+                    activityCategory.add(
+                        new Option(option.text, option.value)
+                    );
+
+                });
+
+                activityCategory.disabled = false;
+
+                setActivityCategoryVisibility(true);
+
+                window.setUPActivityMessage("", false);
+
+            } catch (error) {
+
+                console.error(
+                    "Error filtering Activity Categories:",
+                    error
+                );
+
+                resetActivityCategory();
+
+                setCompletionFieldsVisibility(false);
+
+                window.setUPActivityMessage(
+                    "Unable to filter Activity Categories. Please refresh the form.",
+                    true
+                );
+
+            }
+        }
+
+
+        // =====================================================
+        // ACTIVITY CATEGORY CHANGE
+        // =====================================================
+
+        function activityCategoryChanged() {
+
+            var activityCategory =
+                document.getElementById("activityCategory");
+
+            var hasSelection =
+                activityCategory.value !== "";
+
+            setCompletionFieldsVisibility(hasSelection);
+
+            if (hasSelection) {
+
+                populateDropdown(
+                    "saveActivityAsCompleted",
+                    completedOptions
+                );
+
+                selectOptionByText(
+                    "saveActivityAsCompleted",
+                    "No"
+                );
+
+                var completedDropdown =
+                    document.getElementById("saveActivityAsCompleted");
+
+                if (!completedDropdown.dataset.changeHandlerAttached) {
+
+                    completedDropdown.addEventListener(
+                        "change",
+                        saveActivityAsCompletedChanged
+                    );
+
+                    completedDropdown.dataset.changeHandlerAttached = "true";
+
+                }
+
+                // Email form: force No and disable. Other forms: unchanged.
+                lockSaveActivityAsCompletedToNo();
+
+                populateStatusReasonDropdown(
+                    false,
+                    null
+                );
+
+            }
+
+        }
+
+
+        // =====================================================
+        // APPLY PRE-SELECTED AUDIENCE / ACTIVITY CATEGORY
+        // =====================================================
+
+        function applyUPActivitySelection(data) {
+
+            if (!data) {
+                return;
+            }
+
+            var audience =
+                document.getElementById("audience");
+
+            var activityCategory =
+                document.getElementById("activityCategory");
+
+            var audienceValue =
+                data.audience !== undefined && data.audience !== null
+                    ? String(data.audience)
+                    : "";
+
+            var activityCategoryValue =
+                data.activityCategory !== undefined &&
+                data.activityCategory !== null
+                    ? String(data.activityCategory)
+                    : "";
+
+            var audienceExists =
+                audienceOptions.some(function (option) {
+
+                    return option.value === audienceValue;
+
+                });
+
+            if (audienceValue && audienceExists) {
+
+                audience.value = audienceValue;
+
+                audienceChanged();
+
+                var categoryExists =
+                    Array.prototype.slice
+                        .call(activityCategory.options)
+                        .some(function (option) {
+
+                            return option.value === activityCategoryValue;
+
+                        });
+
+                var isHiddenCategoryValue =
+                    activityCategoryValue &&
+                    ECPI_HIDDEN.assignmentCategory.indexOf(
+                        Number(activityCategoryValue)
+                    ) !== -1;
+
+                if (isHiddenCategoryValue) {
+
+                    var hiddenOption =
+                        activityCategoryOptions.find(function (option) {
+                            return option.value === activityCategoryValue;
+                        });
+
+                    if (hiddenOption) {
+
+                        activityCategory.add(
+                            new Option(hiddenOption.text, hiddenOption.value)
+                        );
+
+                        activityCategory.value = activityCategoryValue;
+
+                        setActivityCategoryVisibility(true);
+
+                        activityCategory.disabled = true;
+
+                        console.warn(
+                            "Activity Category is a hidden/import value; " +
+                            "control is locked.",
+                            { value: activityCategoryValue }
+                        );
+
+                    }
+
+                } else if (activityCategoryValue && categoryExists) {
+
+                    activityCategory.value = activityCategoryValue;
+
+                    activityCategoryChanged();
+
+                    if (isCompletedLockedForHost()) {
+
+                        // Email: always No, locked
+                        lockSaveActivityAsCompletedToNo();
+
+                        populateStatusReasonDropdown(
+                            false,
+                            data.statusReason
+                        );
+
+                    } else if (
+                        data.saveActivityAsCompleted !== undefined &&
+                        data.saveActivityAsCompleted !== null
+                    ) {
+
+                        var isCompleted =
+                            data.saveActivityAsCompleted === true ||
+                            data.saveActivityAsCompleted === "true";
+
+                        document.getElementById(
+                            "saveActivityAsCompleted"
+                        ).value = isCompleted ? "true" : "false";
+
+                        populateStatusReasonDropdown(
+                            isCompleted,
+                            data.statusReason
+                        );
+
+                    } else if (
+                        data.statusReason !== undefined &&
+                        data.statusReason !== null
+                    ) {
+
+                        document.getElementById(
+                            "statusReason"
+                        ).value = String(data.statusReason);
+
+                    }
+
+                } else if (activityCategoryValue) {
+
+                    console.warn(
+                        "Saved Activity Category is not allowed for the selected Audience.",
+                        {
+                            audience: audienceValue,
+                            activityCategory: activityCategoryValue
+                        }
+                    );
+
+                }
+
+            } else if (audienceValue) {
+
+                console.warn(
+                    "Saved Audience value was not found in available options:",
+                    audienceValue
+                );
+
+            }
+
+        }
+
+
+        // =====================================================
+        // PUBLIC API: SET PRE-SELECTED DATA
+        // =====================================================
+
+        window.setUPActivityData = function (data) {
+
+            if (!isInitialized) {
+
+                pendingUPActivitySelection = data;
+                return;
+
+            }
+
+            applyUPActivitySelection(data);
+
+        };
+
+
+        // =====================================================
+        // PUBLIC API: CHECK READINESS
+        // =====================================================
+
+        window.isUPActivityDataReady = function () {
+
+            return isInitialized;
+
+        };
+
+
+        // =====================================================
+        // LOAD UP ACTIVITY OPTIONS
+        // =====================================================
+
+        function loadUPActivityOptions(forceRetry) {
+
+            if (isLoadingOptions) {
+                return;
+            }
+
+            if (isInitialized && !forceRetry) {
+                return;
+            }
+
+            isLoadingOptions = true;
+
+            isInitialized = false;
+
+            derivedCommunicationType = null;
+
+            var audience =
+                document.getElementById("audience");
+
+            var retryButton =
+                document.getElementById("retryButton");
+
+            audience.disabled = true;
+
+            resetActivityCategory();
+
+            setCompletionFieldsVisibility(false);
+
+            retryButton.style.display = "none";
+            retryButton.disabled = true;
+
+            window.setUPActivityMessage(
+                "Loading options...",
+                false
+            );
+
+            Promise.all([
+
+                getChoiceOptions(
+                    CONFIG.entityLogicalName,
+                    CONFIG.audienceAttribute
+                ),
+
+                getChoiceOptions(
+                    CONFIG.entityLogicalName,
+                    CONFIG.activityCategoryAttribute
+                ),
+
+                // Communication Type metadata is optional.
+                getChoiceOptions(
+                    CONFIG.entityLogicalName,
+                    CONFIG.communicationTypeAttribute
+                ).catch(function (error) {
+
+                    console.warn(
+                        "Unable to load Communication Type metadata.",
+                        error
+                    );
+
+                    return [];
+
+                }),
+
+                // Status Reason metadata is optional.
+                getStatusReasonOptions().catch(function (error) {
+
+                    console.warn(
+                        "Unable to load Status Reason metadata.",
+                        error
+                    );
+
+                    return [];
+
+                }),
+
+                // Yes/No labels for "Save Activity as Completed?"
+                getBooleanOptions(
+                    CONFIG.saveActivityAsCompletedAttribute
+                ).catch(function (error) {
+
+                    console.warn(
+                        "Unable to load Save Activity as Completed metadata.",
+                        error
+                    );
+
+                    return [
+                        { value: "true", text: "Yes" },
+                        { value: "false", text: "No" }
+                    ];
+
+                })
+
+            ]).then(function (results) {
+
+                // Audience options, excluding hidden options.
+                audienceOptions = results[0].filter(
+                    function (option) {
+
+                        return ECPI_HIDDEN.audience.indexOf(
+                            Number(option.value)
+                        ) === -1;
+
+                    }
+                );
+
+                // Activity Category options (hidden values pruned at filter time).
+                activityCategoryOptions = results[1];
+
+                communicationTypeOptions = results[2] || [];
+
+                statusReasonOptions = results[3] || [];
+
+                completedOptions = results[4] || [];
+
+                return deriveCommunicationType();
+
+            }).then(function () {
+
+                populateCommunicationTypeDropdown();
+
+                populateDropdown(
+                    "audience",
+                    audienceOptions
+                );
+
+                resetActivityCategory();
+
+                var audience =
+                    document.getElementById("audience");
+
+                if (!audience.dataset.changeHandlerAttached) {
+
+                    audience.addEventListener(
+                        "change",
+                        audienceChanged
+                    );
+
+                    audience.dataset.changeHandlerAttached = "true";
+
+                }
+
+                var activityCategory =
+                    document.getElementById("activityCategory");
+
+                if (!activityCategory.dataset.changeHandlerAttached) {
+
+                    activityCategory.addEventListener(
+                        "change",
+                        activityCategoryChanged
+                    );
+
+                    activityCategory.dataset.changeHandlerAttached = "true";
+
+                }
+
+                isInitialized = true;
+
+                if (pendingUPActivitySelection !== null) {
+
+                    var pendingSelection =
+                        pendingUPActivitySelection;
+
+                    pendingUPActivitySelection = null;
+
+                    applyUPActivitySelection(pendingSelection);
+
+                }
+
+                retryButton.style.display = "none";
+
+                window.setUPActivityMessage(
+                    "",
+                    false
+                );
+
+                console.info(
+                    "UP Activity metadata loaded successfully.",
+                    {
+                        audienceCount: audienceOptions.length,
+                        activityCategoryCount: activityCategoryOptions.length,
+                        communicationTypeCount: communicationTypeOptions.length,
+                        statusReasonCount: statusReasonOptions.length,
+                        completedOptionsCount: completedOptions.length,
+                        communicationType: derivedCommunicationType
+                    }
+                );
+
+            }).catch(function (error) {
+
+                isInitialized = false;
+
+                console.error(
+                    "Error loading UP Activity metadata:",
+                    error
+                );
+
+                document.getElementById("audience").disabled = true;
+
+                resetActivityCategory();
+
+                setCompletionFieldsVisibility(false);
+
+                retryButton.style.display = "inline-block";
+
+                window.setUPActivityMessage(
+                    "Unable to load dropdown options from Dataverse. Please retry or contact your administrator.",
+                    true
+                );
+
+            }).then(function () {
+
+                isLoadingOptions = false;
+
+                retryButton.disabled = false;
+
+            });
+
+        }
+
+
+        // =====================================================
+        // INITIALIZE DROPDOWNS
+        // =====================================================
+
+        function initializeUPActivity() {
+
+            try {
+
+                loadUPActivityOptions(false);
+
+            } catch (error) {
+
+                console.error(
+                    "UP Activity initialization failed:",
+                    error
+                );
+
+                window.setUPActivityMessage(
+                    "Unable to initialize UP Activity fields. Please refresh the form.",
+                    true
+                );
+
+            }
+
+        }
+
+
+        if (document.readyState === "loading") {
+
+            document.addEventListener(
+                "DOMContentLoaded",
+                initializeUPActivity
+            );
+
+        } else {
+
+            initializeUPActivity();
+
+        }
+
+
+        // =====================================================
+        // RETURN UP ACTIVITY VALUES TO PARENT FORM
+        // =====================================================
+
+        window.getUPActivityData = function () {
+
+            if (!isInitialized) {
+
+                console.warn(
+                    "UP Activity options have not finished loading."
+                );
+
+                return {
+                    audience: "",
+                    activityCategory: "",
+                    communicationType: null,
+                    saveActivityAsCompleted: null,
+                    statusReason: null,
+                    isReady: false,
+                    isValid: false
+                };
+
+            }
+
+            var audienceValue =
+                document.getElementById("audience").value;
+
+            var activityCategoryValue =
+                document.getElementById("activityCategory").value;
+
+            var completedDropdownValue =
+                document.getElementById(
+                    "saveActivityAsCompleted"
+                ).value;
+
+            var statusReasonValue =
+                document.getElementById("statusReason").value;
+
+            var communicationTypeDropdown =
+                document.getElementById("communicationType");
+
+            var communicationTypeValue =
+                communicationTypeDropdown && communicationTypeDropdown.value
+                    ? communicationTypeDropdown.value
+                    : null;
+
+            var isValid =
+                audienceValue !== "" &&
+                activityCategoryValue !== "";
+
+            return {
+
+                audience: audienceValue,
+
+                activityCategory: activityCategoryValue,
+
+                communicationType: communicationTypeValue,
+
+                saveActivityAsCompleted:
+                    completedDropdownValue === ""
+                        ? null
+                        : completedDropdownValue === "true",
+
+                statusReason: statusReasonValue !== ""
+                    ? Number(statusReasonValue)
+                    : null,
+
+                isReady: true,
+
+                isValid: isValid
+
+            };
+
+        };
+
+
+        // =====================================================
+        // DISPLAY MESSAGES FROM PARENT FORM
+        // =====================================================
+
+        window.setUPActivityMessage = function (
+            message,
+            isError
+        ) {
+
+            var messageElement =
+                document.getElementById("message");
+
+            if (!messageElement) {
+                return;
+            }
+
+            messageElement.textContent = message || "";
+
+            messageElement.style.color =
+                isError ? "#d13438" : "#107c10";
+
+        };
+
+    </script>
+
+</body>
+</html>
