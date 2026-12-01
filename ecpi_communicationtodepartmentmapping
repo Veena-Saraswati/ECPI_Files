@@ -140,7 +140,6 @@ ECPI.EmailForm = (function () {
     // =====================================================
 
     function logInfo(message, data) {
-        console.log("[ECPI Activity] " + message, data === undefined ? "" : data);
     }
 
     function logError(message, error) {
@@ -148,12 +147,6 @@ ECPI.EmailForm = (function () {
     }
 
     function logField(source, logicalName, value) {
-        console.log("[ECPI Activity] FIELD:", {
-            source: source,
-            logicalName: logicalName,
-            value: value,
-            received: value !== null && value !== undefined && value !== ""
-        });
     }
 
     // =====================================================

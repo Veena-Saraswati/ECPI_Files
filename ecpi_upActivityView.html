@@ -370,10 +370,7 @@
             }
 
             hostFormContext = formContext;
-
-            console.info(
-                "UP Activity: host formContext received from parent form."
-            );
+            
         };
 
         function getParentFormContext() {
@@ -2346,18 +2343,7 @@
                     false
                 );
 
-                console.info(
-                    "UP Activity metadata loaded successfully.",
-                    {
-                        audienceCount: audienceOptions.length,
-                        activityCategoryCount: activityCategoryOptions.length,
-                        communicationTypeCount: communicationTypeOptions.length,
-                        statusReasonCount: statusReasonOptions.length,
-                        completedOptionsCount: completedOptions.length,
-                        communicationType: derivedCommunicationType
-                    }
-                );
-
+               
             }).catch(function (error) {
 
                 isInitialized = false;

@@ -478,10 +478,7 @@
             }
 
             hostFormContext = formContext;
-
-            console.info(
-                "CS Activity: host formContext received from parent form."
-            );
+           
         };
 
         function getHostFormContext() {
@@ -1099,8 +1096,7 @@
                     getParentEntityLogicalName();
 
                 derivedCommunicationTypeValue = null;
-
-                console.table(communicationTypeOptions);
+          
 
                 if (!entityName) {
 
@@ -2470,10 +2466,7 @@ var toAttribute = formContext.getAttribute(recipientField);
 
                 enrollmentPrimaryName =
                     entityMetadata.PrimaryNameAttribute;
-
-                console.group("Enrollment table metadata");
-
-                console.groupEnd();
+               
 
                 if (!enrollmentEntitySetName || !enrollmentPrimaryId) {
 
@@ -2569,19 +2562,7 @@ var toAttribute = formContext.getAttribute(recipientField);
                     );
 
                 }
-
-                console.table(
-                    result.entities.map(function (record) {
-
-                        return {
-                            EnrollmentId: record[enrollmentPrimaryId],
-                            EnrollmentName: record.cmc_name,
-                            EnrollmentNumber: record.cmcps_enrollmentnumber
-                        };
-
-                    })
-                );
-
+                
 
                 // STEP 4: Populate Enrollment dropdown
 
