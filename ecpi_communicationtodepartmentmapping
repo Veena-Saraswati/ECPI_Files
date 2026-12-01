@@ -1,0 +1,1763 @@
+var ECPI = ECPI || {};
+
+ECPI.EmailForm = (function () {
+    "use strict";
+
+    // =====================================================
+    // CONFIGURATION
+    // =====================================================
+
+    var CONTROLS = {
+        selection: "WebResource_DropDownForDepartmentalActivity",
+        CS: "WebResource_CSActivityView",
+        UP: "WebResource_UPActivityView",
+        SSC: "WebResource_SSCActivityView"
+    };
+
+    // ---------- Department tables (same for every source) ----------
+    var CS = {
+        entity: "ecpi_sisactivity",
+        primaryId: "activityid",
+        audience: "ecpi_audience",
+        commType: "allata_ecpicommunicationtype",
+        category: "ecpi_assignmentcategory",
+        enrollment: "ecpi_enrollment"
+    };
+
+    var UP = {
+        entity: "ecpi_upactivity",
+        audience: "ecpi_audienceup",
+        category: "ecpi_activitycategoryup",
+        commType: "ecpi_communicationtype",
+        completed: "ecpi_saveactivityascompleted",
+        statusReason: "statuscode",
+        regardingNavPrimary: "regardingobjectid_{entity}_ecpi_upactivity@odata.bind",
+        regardingNavAlternate: "regardingobjectid_{entity}@odata.bind"
+    };
+
+    var SSC = {
+        entity: "ecpi_ssc",
+        audience: "ecpi_audience",
+        activityType: "ecpi_activitytype",
+        commType: "ecpi_communicationtype",
+        completed: "ecpi_saveactivityascompleted",
+        statusReason: "statuscode"
+    };
+
+    var DEPT_ENTITY = { CS: CS.entity, UP: UP.entity, SSC: SSC.entity };
+
+    // =====================================================
+    // SOURCE MAPPING CONFIG (one entry per source activity type)
+    //
+    // departments.<DEPT>.rel      = relationship schema name: department -> source
+    // departments.<DEPT>.nav/attr = optional explicit override (used instead of rel)
+    // departments.<DEPT>.commType = optional fallback Communication Type option value
+    // sourceLookupAttr            = lookup on the SOURCE table pointing to the department record
+    // recipientAttrs              = party-list fields searched for the Regarding contact/account
+    // =====================================================
+    var SOURCES = {
+
+        email: {
+            entity: "email",
+            entitySet: "emails",
+            subjectAttr: "subject",
+            bodyAttr: "description",
+            bodyIsHtml: true,
+            recipientAttrs: ["to"],
+            sourceLookupAttr: "ecpi_regardingactivity",
+            departments: {
+                UP:  { rel: "ecpi_upactivity_email_regarding", commType: null },
+                SSC: { rel: "ecpi_ssc_email_regarding", commType: null },
+                CS:  { nav: "ecpi_Regarding_ecpi_SISActivity_email", attr: "ecpi_regarding", commType: null }
+            }
+        },
+
+        phonecall: {
+            entity: "phonecall",
+            entitySet: "phonecalls",
+            subjectAttr: "subject",
+            bodyAttr: "description",
+            bodyIsHtml: false,
+            recipientAttrs: ["to"],
+            sourceLookupAttr: "ecpi_regardingactivity",
+            departments: {
+                UP:  { rel: "ecpi_upactivity_phonecall_regarding",   commType: null },
+                SSC: { rel: "ecpi_ssc_phonecall_regarding",          commType: null },
+                CS:  { rel: "ecpi_sisactivity_phonecall_regarding",  commType: null }
+            }
+        },
+
+        appointment: {
+            entity: "appointment",
+            entitySet: "appointments",
+            subjectAttr: "subject",
+            bodyAttr: "ecpi_generalnotes",
+            bodyIsHtml: false,
+            recipientAttrs: ["requiredattendees", "optionalattendees"],
+            sourceLookupAttr: "ecpi_regardingactivity",
+            departments: {
+                UP:  { rel: "ecpi_upactivity_appointment_regarding",   commType: null },
+                SSC: { rel: "ecpi_ssc_appointment_regarding",          commType: null },
+                CS:  { rel: "ecpi_sisactivity_appointment_regarding",  commType: null }
+            }
+        },
+
+        // Text Message TRD
+        trd_textmessage: {
+            entity: "trd_textmessage",
+            entitySet: "trd_textmessages",
+            subjectAttr: "subject",
+            bodyAttr: "description",
+            bodyIsHtml: false,
+            recipientAttrs: ["to"],
+            sourceLookupAttr: "ecpi_regardingactivity",
+            departments: {
+                UP:  { rel: "ecpi_upactivity_trd_textmessage_regarding",   commType: null },
+                SSC: { rel: "ecpi_ssc_trd_textmessage_regarding",          commType: null },
+                CS:  { rel: "ecpi_sisactivity_trd_textmessage_regarding",  commType: null }
+            }
+        }
+    };
+
+    var VALIDATION_ID = "ecpi_activity_validation";
+
+    var pendingSync = Promise.resolve();
+    var upActivityId = null;
+    var pendingSSCLinks = {};
+    var entitySetCache = {};
+    var relCache = {};
+    var regardingMapCache = {};
+    var sourceLinkCache = {};
+    var controlWindows = {};
+    var toChangeHandler = null;
+
+    // Progress spinner that stays open until the departmental sync finishes
+    var busyOpen = false;
+    var busyTimer = null;
+
+    // =====================================================
+    // LOGGING
+    // =====================================================
+
+    function logInfo(message, data) {
+        console.log("[ECPI Activity] " + message, data === undefined ? "" : data);
+    }
+
+    function logError(message, error) {
+        console.error("[ECPI Activity] " + message, error === undefined ? "" : error);
+    }
+
+    function logField(source, logicalName, value) {
+        console.log("[ECPI Activity] FIELD:", {
+            source: source,
+            logicalName: logicalName,
+            value: value,
+            received: value !== null && value !== undefined && value !== ""
+        });
+    }
+
+    // =====================================================
+    // SPINNER
+    // =====================================================
+
+    function showBusy(message) {
+
+        if (busyOpen) {
+            return;
+        }
+
+        busyOpen = true;
+
+        Xrm.Utility.showProgressIndicator(message || "Saving departmental activity...");
+
+        // Safety net: never leave the screen locked
+        busyTimer = setTimeout(hideBusy, 60000);
+    }
+
+    function hideBusy() {
+
+        if (!busyOpen) {
+            return;
+        }
+
+        busyOpen = false;
+
+        clearTimeout(busyTimer);
+
+        Xrm.Utility.closeProgressIndicator();
+    }
+
+    // =====================================================
+    // COMMON HELPERS
+    // =====================================================
+
+    function stripBraces(id) {
+        return (id || "").replace(/[{}]/g, "").toLowerCase();
+    }
+
+    function delay(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    // Source config for the current form (null if this table is not configured)
+    function getSourceConfig(fc) {
+
+        var name = fc.data.entity.getEntityName();
+        var cfg = SOURCES[name] || null;
+
+        if (!cfg) {
+            logError("Departmental activity is not configured for table: " + name);
+        }
+
+        return cfg;
+    }
+
+    function getWindow(fc, controlName, attempt) {
+
+        attempt = attempt || 0;
+
+        var control = fc.getControl(controlName);
+
+        if (!control) {
+            return Promise.reject(new Error("Web resource control not found: " + controlName));
+        }
+
+        return control.getContentWindow().then(function (win) {
+
+            if (win) {
+                return win;
+            }
+
+            throw new Error("Content window is not available: " + controlName);
+
+        }).catch(function (err) {
+
+            if (attempt < 10) {
+                return delay(500).then(function () {
+                    return getWindow(fc, controlName, attempt + 1);
+                });
+            }
+
+            throw err;
+        });
+    }
+
+    // Synchronous lookup for OnSave: cached window first, then the iframe itself
+    // Synchronous lookup for OnSave: live iframe window first, cache as fallback
+    function getWindowSync(fc, key) {
+
+        try {
+            var control = fc.getControl(CONTROLS[key]);
+            var iframe = control && typeof control.getObject === "function" ? control.getObject() : null;
+
+            if (iframe && iframe.contentWindow) {
+                controlWindows[key] = iframe.contentWindow;
+                return iframe.contentWindow;
+            }
+        } catch (e) {
+            logError("getWindowSync failed for " + key, e);
+        }
+
+        return controlWindows[key] || null;
+    }
+
+    // Tells the CS Activity web resource to refresh Enrollment from the Email To field
+    function refreshCSEnrollmentFromTo(fc) {
+
+        return getWindow(fc, CONTROLS.CS).then(function (csWin) {
+
+            if (typeof csWin.refreshEnrollmentFromTo !== "function") {
+                throw new Error(
+                    "refreshEnrollmentFromTo() not found in CS Activity HTML."
+                );
+            }
+
+            logInfo("Refreshing CS Enrollment because Email To changed.");
+
+            return csWin.refreshEnrollmentFromTo();
+
+        }).catch(function (error) {
+
+            logError("Could not refresh CS Enrollment after To field change.", error);
+
+        });
+    }
+
+    function getEntitySetName(logicalName) {
+
+        if (entitySetCache[logicalName]) {
+            return Promise.resolve(entitySetCache[logicalName]);
+        }
+
+        return Xrm.Utility.getEntityMetadata(logicalName, []).then(function (metadata) {
+
+            entitySetCache[logicalName] = metadata.EntitySetName;
+
+            logInfo("Entity metadata received.", {
+                logicalName: logicalName,
+                entitySetName: metadata.EntitySetName
+            });
+
+            return metadata.EntitySetName;
+        });
+    }
+
+    function webApiGet(path, extraHeaders) {
+
+        var url = Xrm.Utility.getGlobalContext().getClientUrl() + "/api/data/v9.2/" + path;
+
+        var headers = {
+            "Accept": "application/json",
+            "OData-Version": "4.0",
+            "OData-MaxVersion": "4.0"
+        };
+
+        Object.keys(extraHeaders || {}).forEach(function (k) { headers[k] = extraHeaders[k]; });
+
+        return fetch(url, { headers: headers, credentials: "same-origin" }).then(function (r) {
+
+            if (!r.ok) {
+                throw new Error("Request failed (HTTP " + r.status + "): " + path);
+            }
+
+            return r.json();
+        });
+    }
+
+    // Removes a single-valued navigation property reference (disassociate via $ref)
+    function webApiDeleteRef(path) {
+
+        var url = Xrm.Utility.getGlobalContext().getClientUrl() + "/api/data/v9.2/" + path;
+
+        var headers = {
+            "Accept": "application/json",
+            "OData-Version": "4.0",
+            "OData-MaxVersion": "4.0"
+        };
+
+        return fetch(url, { method: "DELETE", headers: headers, credentials: "same-origin" }).then(function (r) {
+
+            if (!r.ok && r.status !== 404) {
+                throw new Error("Request failed (HTTP " + r.status + "): " + path);
+            }
+        });
+    }
+
+    // Lookup column + navigation property from a relationship schema name
+    function getRelInfo(relSchemaName) {
+
+        if (relCache[relSchemaName]) {
+            return Promise.resolve(relCache[relSchemaName]);
+        }
+
+        return webApiGet(
+            "RelationshipDefinitions(SchemaName='" + relSchemaName + "')" +
+            "/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata" +
+            "?$select=SchemaName,ReferencingAttribute,ReferencingEntityNavigationPropertyName"
+        ).then(function (j) {
+
+            var info = {
+                attribute: j.ReferencingAttribute,
+                nav: j.ReferencingEntityNavigationPropertyName,
+                valueProp: "_" + j.ReferencingAttribute + "_value"
+            };
+
+            logInfo("Relationship metadata resolved.", { relationship: relSchemaName, info: info });
+
+            relCache[relSchemaName] = info;
+
+            return info;
+        });
+    }
+
+    // Department table -> source lookup info (explicit nav/attr, else from relationship metadata)
+    function getDeptToSourceInfo(cfg, deptKey) {
+
+        var d = cfg.departments[deptKey];
+
+        if (!d) {
+            return Promise.reject(new Error(
+                deptKey + " is not configured for " + cfg.entity + " in SOURCES."
+            ));
+        }
+
+        if (d.nav && d.attr) {
+            return Promise.resolve({
+                attribute: d.attr,
+                nav: d.nav,
+                valueProp: "_" + d.attr + "_value"
+            });
+        }
+
+        if (!d.rel) {
+            return Promise.reject(new Error("No relationship configured for " + deptKey + " on " + cfg.entity + "."));
+        }
+
+        return getRelInfo(d.rel);
+    }
+
+    // Source -> department lookup ("Regarding Activity") navigation info
+    function getSourceLinkRelInfo(cfg, targetEntity) {
+
+        var key = cfg.entity + "|" + targetEntity;
+
+        if (sourceLinkCache[key]) {
+            return Promise.resolve(sourceLinkCache[key]);
+        }
+
+        return webApiGet(
+            "EntityDefinitions(LogicalName='" + cfg.entity + "')/ManyToOneRelationships" +
+            "?$select=ReferencingAttribute,ReferencedEntity,ReferencingEntityNavigationPropertyName"
+        ).then(function (j) {
+
+            var match = (j.value || []).filter(function (x) {
+                return x.ReferencedEntity === targetEntity &&
+                       x.ReferencingAttribute === cfg.sourceLookupAttr;
+            })[0];
+
+            if (!match) {
+                throw new Error(
+                    "No '" + cfg.sourceLookupAttr + "' relationship from " + cfg.entity +
+                    " to " + targetEntity + " was found."
+                );
+            }
+
+            var info = {
+                nav: match.ReferencingEntityNavigationPropertyName,
+                valueProp: "_" + cfg.sourceLookupAttr + "_value"
+            };
+
+            logInfo("Source -> " + targetEntity + " relationship resolved.", info);
+
+            sourceLinkCache[key] = info;
+
+            return info;
+        });
+    }
+
+    // Table types a department table's Regarding can point to
+    function getRegardingMap(entityLogicalName) {
+
+        if (regardingMapCache[entityLogicalName]) {
+            return Promise.resolve(regardingMapCache[entityLogicalName]);
+        }
+
+        return webApiGet(
+            "EntityDefinitions(LogicalName='" + entityLogicalName + "')/ManyToOneRelationships" +
+            "?$select=ReferencedEntity,ReferencingAttribute,ReferencingEntityNavigationPropertyName"
+        ).then(function (j) {
+
+            var map = {};
+
+            (j.value || []).forEach(function (x) {
+                if (x.ReferencingAttribute === "regardingobjectid") {
+                    map[x.ReferencedEntity] = x.ReferencingEntityNavigationPropertyName;
+                }
+            });
+
+            logInfo("Supported Regarding types for " + entityLogicalName, map);
+
+            regardingMapCache[entityLogicalName] = map;
+
+            return map;
+        });
+    }
+
+    // Reads the department record the source currently points to (null if none / other type)
+    function getSourceLinkedId(cfg, sourceId, deptEntity) {
+
+        return webApiGet(
+            cfg.entitySet + "(" + sourceId + ")?$select=" + "_" + cfg.sourceLookupAttr + "_value",
+            { "Prefer": "odata.include-annotations=\"Microsoft.Dynamics.CRM.lookuplogicalname\"" }
+        ).then(function (row) {
+
+            var prop = "_" + cfg.sourceLookupAttr + "_value";
+            var id = row[prop];
+            var type = row[prop + "@Microsoft.Dynamics.CRM.lookuplogicalname"];
+
+            if (id && !type) {
+                throw new Error("Source activity link has no lookup type; cannot safely identify its record.");
+            }
+
+            return type === deptEntity ? stripBraces(id) : null;
+        });
+    }
+
+    // Makes sure the source's Regarding Activity points to the department record
+    function ensureSourceLink(cfg, sourceId, deptEntity, deptId) {
+
+        return getSourceLinkRelInfo(cfg, deptEntity).then(function (info) {
+
+            return Xrm.WebApi.retrieveRecord(cfg.entity, sourceId, "?$select=" + info.valueProp)
+                .then(function (row) {
+
+                    if (stripBraces(row[info.valueProp]) === deptId) {
+                        logInfo("Source already linked to this department record.");
+                        return;
+                    }
+
+                    return getEntitySetName(deptEntity).then(function (setName) {
+
+                        var body = {};
+                        body[info.nav + "@odata.bind"] = "/" + setName + "(" + deptId + ")";
+
+                        logInfo("Linking source to department record:", body);
+
+                        return Xrm.WebApi.updateRecord(cfg.entity, sourceId, body);
+
+                    }).then(function () {
+
+                        return Xrm.WebApi.retrieveRecord(cfg.entity, sourceId, "?$select=" + info.valueProp);
+
+                    }).then(function (row2) {
+
+                        if (stripBraces(row2[info.valueProp]) !== deptId) {
+                            throw new Error("Source Regarding Activity did not save the department record ID.");
+                        }
+
+                        logInfo("Source linked to department record and verified.", {
+                            sourceId: sourceId,
+                            departmentId: deptId
+                        });
+                    });
+                });
+        });
+    }
+
+    // All recipients across the configured party-list fields
+    function getRecipients(fc, cfg) {
+
+        var list = [];
+
+        (cfg.recipientAttrs || []).forEach(function (name) {
+
+            var attr = fc.getAttribute(name);
+            var v = attr ? attr.getValue() : null;
+
+            (v || []).forEach(function (p) { list.push(p); });
+        });
+
+        return list;
+    }
+
+    // First recipient of a supported type, else Regarding if supported, else null
+    function pickRegarding(fc, cfg, supportedMap) {
+
+        var list = getRecipients(fc, cfg);
+
+        for (var i = 0; i < list.length; i++) {
+            if (supportedMap[list[i].entityType]) {
+                return { ref: list[i], source: "Recipient" };
+            }
+        }
+
+        var regAttr = fc.getAttribute("regardingobjectid");
+        var reg = regAttr ? regAttr.getValue() : null;
+
+        if (reg && reg[0] && supportedMap[reg[0].entityType]) {
+            return { ref: reg[0], source: "Regarding" };
+        }
+
+        return null;
+    }
+
+    // UP: first recipient, else Regarding (no type filtering, as before)
+    function pickAnyRegarding(fc, cfg) {
+
+        var list = getRecipients(fc, cfg);
+
+        if (list[0]) {
+            return { ref: list[0], source: "Recipient" };
+        }
+
+        var regAttr = fc.getAttribute("regardingobjectid");
+        var reg = regAttr ? regAttr.getValue() : null;
+
+        return (reg && reg[0]) ? { ref: reg[0], source: "Regarding" } : null;
+    }
+
+    function showError(fc, message) {
+        fc.ui.clearFormNotification("ecpi_cs_activity_success");
+        fc.ui.setFormNotification(message, "ERROR", "ecpi_cs_activity_error");
+    }
+
+    function clearError(fc) {
+        fc.ui.clearFormNotification("ecpi_cs_activity_error");
+    }
+
+    function toOptionValue(value) {
+
+        if (value === null || value === undefined || value === "") {
+            return null;
+        }
+
+        var n = Number(value);
+
+        return Number.isInteger(n) ? n : null;
+    }
+
+    // Communication Type from the web resource, else the configured fallback for this source
+    function commTypeFor(cfg, deptKey, data) {
+
+        var v = toOptionValue(data && data.communicationType);
+
+        if (v !== null) {
+            return v;
+        }
+
+        var d = cfg.departments[deptKey];
+
+        return d ? toOptionValue(d.commType) : null;
+    }
+
+    function parseMultiSelect(value) {
+
+        if (!value) {
+            return [];
+        }
+
+        return String(value)
+            .split(",")
+            .map(function (v) { return Number(v.trim()); })
+            .filter(function (n) { return Number.isInteger(n); });
+    }
+
+    // Body text for the source, always returned as plain text
+    function getBodyText(fc, cfg) {
+
+        var attr = fc.getAttribute(cfg.bodyAttr);
+        var raw = attr ? attr.getValue() : null;
+
+        if (!raw) {
+            return null;
+        }
+
+        var looksLikeHtml = cfg.bodyIsHtml || /<[a-z][\s\S]*>/i.test(raw);
+
+        if (!looksLikeHtml) {
+            return raw;
+        }
+
+        var withBreaks = String(raw)
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n");
+
+        var text = new DOMParser()
+            .parseFromString(withBreaks, "text/html")
+            .body.textContent || "";
+
+        text = text
+            .replace(/\u00a0/g, " ")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+
+        return text || null;
+    }
+
+    // =====================================================
+    // WEB RESOURCE DATA READERS
+    // =====================================================
+
+    function getViewData(fc, controlName, getterName, label, attempt) {
+
+        attempt = attempt || 0;
+
+        return getWindow(fc, controlName).then(function (win) {
+
+            if (typeof win[getterName] !== "function") {
+                throw new Error(getterName + "() not found in " + label + " Activity HTML.");
+            }
+
+            var data = win[getterName]();
+
+            logInfo(label + " Activity web resource data received:", data);
+
+            if (data && data.isReady) {
+                return data;
+            }
+
+            if (attempt < 20) {
+                return delay(500).then(function () {
+                    return getViewData(fc, controlName, getterName, label, attempt + 1);
+                });
+            }
+
+            throw new Error(label + " Activity fields are still loading. Please try again in a moment.");
+        });
+    }
+
+    function getCSActivityData(fc) { return getViewData(fc, CONTROLS.CS, "getCSActivityData", "CS"); }
+    function getUPData(fc)         { return getViewData(fc, CONTROLS.UP, "getUPActivityData", "UP"); }
+    function getSSCData(fc)        { return getViewData(fc, CONTROLS.SSC, "getSSCActivityData", "SSC"); }
+
+    // =====================================================
+    // RESTORE SAVED DATA ON FORM OPEN
+    // =====================================================
+
+    function waitForCSReady(fc, attempt) {
+
+        attempt = attempt || 0;
+
+        return getWindow(fc, CONTROLS.CS).then(function (csWin) {
+
+            var data = typeof csWin.getCSActivityData === "function"
+                ? csWin.getCSActivityData()
+                : null;
+
+            if (data && data.isReady) {
+                return csWin;
+            }
+
+            if (attempt < 20) {
+                return delay(500).then(function () {
+                    return waitForCSReady(fc, attempt + 1);
+                });
+            }
+
+            throw new Error("CS Activity view is not ready to receive saved values.");
+        });
+    }
+
+    function hydrateCS(fc, cfg) {
+
+        var sourceId = stripBraces(fc.data.entity.getId());
+
+        if (!sourceId || !cfg.departments.CS) {
+            return Promise.resolve();
+        }
+
+        return getDeptToSourceInfo(cfg, "CS").then(function (info) {
+
+            var query =
+                "?$select=" + CS.primaryId + "," + CS.audience + "," + CS.commType + "," + CS.category +
+                "&$filter=" + info.valueProp + " eq " + sourceId +
+                "&$orderby=createdon desc&$top=1";
+
+            return Xrm.WebApi.retrieveMultipleRecords(CS.entity, query).then(function (res) {
+
+                if (!res.entities.length) {
+                    logInfo("No saved CS Activity for this record. Nothing to restore.");
+                    return;
+                }
+
+                var row = res.entities[0];
+
+                var csData = {
+                    audience: parseMultiSelect(row[CS.audience]),
+                    communicationType: row[CS.commType],
+                    assignmentCategory: row[CS.category]
+                };
+
+                logInfo("Restoring saved CS Activity data.", csData);
+
+                return Promise.all([
+                    waitForCSReady(fc),
+                    getWindow(fc, CONTROLS.selection)
+                ]).then(function (wins) {
+
+                    if (typeof wins[0].setCSActivityData === "function") {
+                        wins[0].setCSActivityData(csData);
+                        logInfo("CS Activity view restored.");
+                    } else {
+                        logError("setCSActivityData() not found in CS Activity HTML.");
+                    }
+
+                    if (typeof wins[1].setSelectedActivity === "function") {
+                        wins[1].setSelectedActivity("CS");
+                    } else {
+                        logError("setSelectedActivity() not found in dropdown HTML.");
+                    }
+                });
+            });
+        });
+    }
+
+    function hydrateUP(fc, cfg) {
+
+        var sourceId = stripBraces(fc.data.entity.getId());
+
+        if (!sourceId || !cfg.departments.UP) {
+            return Promise.resolve();
+        }
+
+        return getDeptToSourceInfo(cfg, "UP").then(function (info) {
+
+            var query =
+                "?$select=activityid," + UP.audience + "," + UP.category + "," +
+                UP.completed + "," + UP.statusReason +
+                "&$filter=" + info.valueProp + " eq " + sourceId +
+                "&$orderby=createdon desc&$top=1";
+
+            return Xrm.WebApi.retrieveMultipleRecords(UP.entity, query).then(function (res) {
+
+                if (!res.entities.length) {
+                    logInfo("No saved UP Activity for this record. Nothing to restore.");
+                    return;
+                }
+
+                var row = res.entities[0];
+
+                upActivityId = stripBraces(row.activityid);
+
+                var data = {
+                    audience: row[UP.audience],
+                    activityCategory: row[UP.category],
+                    saveActivityAsCompleted: row[UP.completed],
+                    statusReason: row[UP.statusReason]
+                };
+
+                logInfo("Restoring saved UP Activity data.", data);
+
+                return Promise.all([
+                    getWindow(fc, CONTROLS.UP),
+                    getWindow(fc, CONTROLS.selection)
+                ]).then(function (wins) {
+
+                    if (typeof wins[0].setUPActivityData === "function") {
+                        wins[0].setUPActivityData(data);
+                        logInfo("UP Activity view restored.");
+                    } else {
+                        logError("setUPActivityData() not found in UP Activity HTML.");
+                    }
+
+                    if (typeof wins[1].setSelectedActivity === "function") {
+                        wins[1].setSelectedActivity("UP");
+                    }
+                });
+            });
+        });
+    }
+
+    function hydrateSSC(fc, cfg) {
+
+        var sourceId = stripBraces(fc.data.entity.getId());
+
+        if (!sourceId || !cfg.departments.SSC) {
+            return Promise.resolve();
+        }
+
+        return getSourceLinkedId(cfg, sourceId, SSC.entity).then(function (sscId) {
+
+            if (!sscId) {
+                logInfo("No saved SSC Activity for this record. Nothing to restore.");
+                return;
+            }
+
+            var select = [SSC.audience, SSC.activityType, SSC.commType, SSC.completed, SSC.statusReason].join(",");
+
+            return Xrm.WebApi.retrieveRecord(SSC.entity, sscId, "?$select=" + select).then(function (row) {
+
+                return Promise.all([
+                    getWindow(fc, CONTROLS.SSC),
+                    getWindow(fc, CONTROLS.selection)
+                ]).then(function (wins) {
+
+                    if (typeof wins[0].setSSCActivityData !== "function") {
+                        throw new Error("setSSCActivityData() not found in SSC Activity HTML.");
+                    }
+
+                    if (typeof wins[1].setSelectedActivity === "function") {
+                        wins[1].setSelectedActivity("SSC");
+                    }
+
+                    var data = {
+                        audience: row[SSC.audience],
+                        activityType: row[SSC.activityType],
+                        communicationType: row[SSC.commType],
+                        saveActivityAsCompleted: row[SSC.completed],
+                        statusReason: row[SSC.statusReason]
+                    };
+
+                    logInfo("Restoring saved SSC Activity data.", data);
+
+                    wins[0].setSSCActivityData(data);
+                });
+            });
+        });
+    }
+
+    // =====================================================
+    // PRE-SAVE VALIDATION (UP + SSC; CS to follow)
+    // Synchronous on purpose: preventDefault() must be called inside OnSave.
+    // =====================================================
+
+    var VALIDATION_VIEWS = {
+        UP:  { control: "UP",  getter: "getUPActivityData"  },
+        SSC: { control: "SSC", getter: "getSSCActivityData" }
+    };
+
+    function validateBeforeSave(fc, cfg) {
+
+        var result = { label: "", errors: [] };
+
+        var selControl = fc.getControl(CONTROLS.selection);
+        var selWin = getWindowSync(fc, "selection");
+
+        if (!selWin || typeof selWin.getSelectedActivity !== "function") {
+
+            if (selControl) {
+                logError("Departmental selection is not loaded yet. Blocking save.");
+                result.errors.push(
+                    "The Departmental Activity section is still loading. Please wait a few seconds and save again."
+                );
+            } else {
+                logError("Validation skipped: no departmental selection control on this form.");
+            }
+
+            return result;
+        }
+
+        var selected = selWin.getSelectedActivity();
+        var view = VALIDATION_VIEWS[selected];
+
+        logInfo("Validation check.", { source: cfg.entity, selectedActivity: selected, hasValidator: !!view });
+
+        // CS (or nothing selected): label is still set so the no-changes path can sync
+        if (!view) {
+            result.label = selected || "";
+            return result;
+        }
+
+        result.label = selected;
+
+        var errors = result.errors;
+        var win = getWindowSync(fc, view.control);
+
+        if (!win || typeof win[view.getter] !== "function") {
+            errors.push(selected + " Activity section is still loading. Please wait and save again.");
+            return result;
+        }
+
+        var data = win[view.getter]();
+
+        logInfo("Validation read " + selected + " data.", {
+            isReady: data && data.isReady,
+            isValid: data && data.isValid,
+            audience: data && data.audience
+        });
+
+        if (!data || !data.isReady) {
+            errors.push(selected + " Activity fields are still loading. Please wait and save again.");
+            return result;
+        }
+
+        // Subject
+        var subjectAttr = fc.getAttribute(cfg.subjectAttr);
+        var subjectValue = subjectAttr ? subjectAttr.getValue() : null;
+
+        if (!subjectValue || !String(subjectValue).trim()) {
+            errors.push("Subject is required.");
+        }
+
+        // Communication Type
+        if (commTypeFor(cfg, selected, data) === null) {
+            errors.push("Communication Type could not be determined.");
+        }
+
+        // Audience
+        if (toOptionValue(data.audience) === null) {
+            errors.push("Audience is required.");
+        }
+
+        if (selected === "UP") {
+
+            if (toOptionValue(data.activityCategory) === null) {
+                errors.push("Activity Category is required.");
+            }
+
+            var ownerAttr = fc.getAttribute("ownerid");
+            var owner = ownerAttr ? ownerAttr.getValue() : null;
+
+            if (!owner || !owner[0]) {
+                errors.push("Owner is required.");
+            } else if (["systemuser", "team"].indexOf(owner[0].entityType) === -1) {
+                errors.push("Owner must be a user or a team.");
+            }
+
+            var picked = pickAnyRegarding(fc, cfg);
+
+            if (!picked) {
+
+                errors.push("A recipient (or a Regarding) is required.");
+
+            } else {
+
+                var upMap = regardingMapCache[UP.entity];
+
+                if (upMap && !upMap[picked.ref.entityType]) {
+                    errors.push(
+                        "UP Activity cannot use '" + (picked.ref.name || picked.ref.id) + "' (" +
+                        picked.ref.entityType + ") as Regarding. Put a Contact or Account first."
+                    );
+                }
+            }
+        }
+
+        if (selected === "SSC") {
+
+            if (data.isActivityTypeRequired && toOptionValue(data.activityType) === null) {
+                errors.push("Activity Type is required.");
+            }
+        }
+
+        return result;
+    }
+
+    // =====================================================
+    // SSC FLOW
+    // =====================================================
+
+    function processSSCActivity(fc, cfg, sourceId) {
+
+        return Promise.all([
+            getSSCData(fc),
+            getRegardingMap(SSC.entity),
+            getSourceLinkedId(cfg, sourceId, SSC.entity),
+            getDeptToSourceInfo(cfg, "SSC")
+        ]).then(function (r) {
+
+            var data = r[0], supported = r[1], linkedId = r[2], sscInfo = r[3];
+
+            if (!data.isValid) {
+                throw new Error("Please complete the required SSC Activity fields (Audience and, for Student, Activity Type).");
+            }
+
+            if (data.saveActivityAsCompleted === true) {
+                throw new Error("Saving an SSC Activity as completed is not supported from this form yet. Set 'Save activity as completed?' to No.");
+            }
+
+            var subjectAttr = fc.getAttribute(cfg.subjectAttr);
+            var subjectValue = subjectAttr && subjectAttr.getValue();
+
+            if (!subjectValue || !subjectValue.trim()) {
+                throw new Error("Subject is empty. SSC Activity requires a Subject.");
+            }
+
+            var ownerAttr = fc.getAttribute("ownerid");
+            var owner = ownerAttr && ownerAttr.getValue();
+
+            if (!owner || !owner[0] || !owner[0].id ||
+                ["systemuser", "team"].indexOf(owner[0].entityType) === -1) {
+                throw new Error("SSC Activity requires an Owner that is a user or a team.");
+            }
+
+            var audience = toOptionValue(data.audience);
+            var communicationType = commTypeFor(cfg, "SSC", data);
+
+            if (audience === null) {
+                throw new Error("SSC Activity requires an Audience.");
+            }
+
+            if (communicationType === null) {
+                throw new Error("Communication Type could not be determined for SSC Activity.");
+            }
+
+            var picked = pickRegarding(fc, cfg, supported);
+
+            if (!picked) {
+                throw new Error(
+                    "SSC Activity needs a Contact or Account. Add one as a recipient (or set Regarding). " +
+                    "A user cannot be used as the SSC Regarding."
+                );
+            }
+
+            logInfo("SSC Regarding source: " + picked.source, picked.ref);
+
+            var payload = {};
+
+            payload.subject = subjectValue;
+            payload.description = getBodyText(fc, cfg);
+            payload[SSC.audience] = audience;
+            payload[SSC.activityType] = toOptionValue(data.activityType);
+            payload[SSC.commType] = communicationType;
+            payload[SSC.completed] = false;
+
+            var statusReason = toOptionValue(data.statusReason);
+
+            if (statusReason !== null) {
+                payload[SSC.statusReason] = statusReason;
+            }
+
+            var ownerSet = owner[0].entityType === "team" ? "teams" : "systemusers";
+            payload["ownerid@odata.bind"] = "/" + ownerSet + "(" + stripBraces(owner[0].id) + ")";
+
+            // SSC -> source custom lookup
+            payload[sscInfo.nav + "@odata.bind"] = "/" + cfg.entitySet + "(" + sourceId + ")";
+
+            return getEntitySetName(picked.ref.entityType).then(function (setName) {
+
+                payload[supported[picked.ref.entityType] + "@odata.bind"] =
+                    "/" + setName + "(" + stripBraces(picked.ref.id) + ")";
+
+                var existingId = linkedId || pendingSSCLinks[sourceId];
+
+                logInfo("Final SSC Activity payload:", payload);
+
+                if (existingId) {
+                    return Xrm.WebApi.updateRecord(SSC.entity, existingId, payload).then(function () {
+                        logInfo("SSC Activity updated.", { sscActivityId: existingId });
+                        return existingId;
+                    });
+                }
+
+                return Xrm.WebApi.createRecord(SSC.entity, payload).then(function (result) {
+                    var id = stripBraces(result.id);
+                    pendingSSCLinks[sourceId] = id;
+                    logInfo("SSC Activity created.", { sscActivityId: id });
+                    return id;
+                });
+
+            }).then(function (sscId) {
+
+                return ensureSourceLink(cfg, sourceId, SSC.entity, sscId).then(function () {
+
+                    delete pendingSSCLinks[sourceId];
+                    return true;
+
+                }).catch(function (err) {
+
+                    pendingSSCLinks[sourceId] = sscId;
+
+                    throw new Error(
+                        "SSC " + sscId + " was saved, but its source link failed. " +
+                        "Save again to retry: " + err.message
+                    );
+                });
+            });
+        });
+    }
+
+    // =====================================================
+    // CS FLOW
+    // =====================================================
+
+    function processCSActivity(fc, cfg, sourceId) {
+
+        logInfo("CS selected. Building payload.");
+
+        return Promise.all([
+            buildCSPayload(fc, cfg, sourceId),
+            getDeptToSourceInfo(cfg, "CS")
+        ]).then(function (r) {
+
+            var payload = r[0].payload, clearEnrollmentNavProp = r[0].clearEnrollmentNavProp, info = r[1];
+
+            var query =
+                "?$select=" + CS.primaryId +
+                "&$filter=" + info.valueProp + " eq " + sourceId +
+                "&$orderby=createdon desc&$top=1";
+
+            return Xrm.WebApi.retrieveMultipleRecords(CS.entity, query).then(function (res) {
+
+                var existingId = res.entities.length ? stripBraces(res.entities[0][CS.primaryId]) : null;
+
+                if (existingId) {
+                    logInfo("Existing CS Activity found. Updating.", { csActivityId: existingId });
+                    logInfo("Final CS Activity payload (update):", payload);
+
+                    return Xrm.WebApi.updateRecord(CS.entity, existingId, payload).then(function () {
+
+                        if (!clearEnrollmentNavProp) {
+                            return existingId;
+                        }
+
+                        // Disassociate the existing Enrollment reference (cannot be cleared via the update payload itself).
+                        return getEntitySetName(CS.entity).then(function (csEntitySet) {
+
+                            return webApiDeleteRef(
+                                csEntitySet + "(" + existingId + ")/" + clearEnrollmentNavProp + "/$ref"
+                            );
+
+                        }).then(function () {
+
+                            logInfo("Enrollment reference removed from CS Activity.", {
+                                csActivityId: existingId,
+                                navigationProperty: clearEnrollmentNavProp
+                            });
+
+                            return existingId;
+
+                        }).catch(function (err) {
+
+                            logError("Could not remove existing Enrollment reference from CS Activity.", err);
+
+                            return existingId;
+                        });
+                    });
+                }
+
+                logInfo("No CS Activity for this record. Creating.");
+                logInfo("Final CS Activity payload (create):", payload);
+
+                return Xrm.WebApi.createRecord(CS.entity, payload).then(function (result) {
+                    return stripBraces(result.id);
+                });
+            });
+
+        }).then(function (csId) {
+
+            return ensureSourceLink(cfg, sourceId, CS.entity, csId).catch(function (err) {
+                throw new Error(
+                    "CS Activity was saved, but the source link could not be set: " +
+                    (err && err.message ? err.message : err)
+                );
+            });
+
+        }).then(function () {
+            return true;
+        });
+    }
+
+    function buildCSPayload(fc, cfg, sourceId) {
+
+        return getDeptToSourceInfo(cfg, "CS").then(function (info) {
+
+            var payload = {};
+
+            payload[info.nav + "@odata.bind"] = "/" + cfg.entitySet + "(" + sourceId + ")";
+
+            var subjectAttr = fc.getAttribute(cfg.subjectAttr);
+            var subjectValue = subjectAttr ? subjectAttr.getValue() : null;
+
+            logField("Source Form", "subject", subjectValue);
+
+            if (typeof subjectValue !== "string" || !subjectValue.trim()) {
+                throw new Error("Subject is empty. Please enter a Subject.");
+            }
+
+            payload.subject = subjectValue;
+
+            payload.description = getBodyText(fc, cfg);
+
+            return getCSActivityData(fc).then(function (csData) {
+
+                payload[CS.audience] =
+                    (Array.isArray(csData.audience) && csData.audience.length > 0)
+                        ? csData.audience.join(",")
+                        : null;
+
+                payload[CS.commType] = commTypeFor(cfg, "CS", csData);
+                payload[CS.category] = toOptionValue(csData.assignmentCategory);
+
+                // Enrollment lookup
+                var enrollmentId = stripBraces(csData.enrollmentId);
+                var clearEnrollmentNavProp = null;
+
+                if (enrollmentId) {
+
+                    if (
+                        !csData.enrollmentEntitySetName ||
+                        !csData.enrollmentNavigationProperty
+                    ) {
+                        throw new Error("Enrollment relationship metadata is missing.");
+                    }
+
+                    payload[csData.enrollmentNavigationProperty + "@odata.bind"] =
+                        "/" + csData.enrollmentEntitySetName + "(" + enrollmentId + ")";
+
+                    logInfo("Enrollment lookup added to CS Activity payload.", {
+                        enrollmentId: enrollmentId,
+                        entitySetName: csData.enrollmentEntitySetName,
+                        navigationProperty: csData.enrollmentNavigationProperty
+                    });
+
+                } else if (csData.enrollmentNavigationProperty) {
+
+                    // Lookups cannot be cleared from the create/update payload itself;
+                    // the caller must disassociate the existing reference separately.
+                    clearEnrollmentNavProp = csData.enrollmentNavigationProperty;
+
+                    logInfo("No Enrollment selected. Existing Enrollment link (if any) will be removed after save.", {
+                        navigationProperty: clearEnrollmentNavProp
+                    });
+
+                } else {
+
+                    logInfo("No Enrollment selected and no relationship metadata available. Enrollment lookup will not be modified.");
+
+                }
+
+                var regardingAttr = fc.getAttribute("regardingobjectid");
+                var regardingValue = regardingAttr ? regardingAttr.getValue() : null;
+
+                if (!regardingValue || !regardingValue[0]) {
+                    logInfo("Regarding is empty. No Regarding lookup will be set.");
+                    return { payload: payload, clearEnrollmentNavProp: clearEnrollmentNavProp };
+                }
+
+                var regarding = regardingValue[0];
+                var regardingId = stripBraces(regarding.id);
+                var regardingEntity = regarding.entityType;
+
+                if (!regardingId || !regardingEntity) {
+                    throw new Error("Regarding lookup contains incomplete information.");
+                }
+
+                return getEntitySetName(regardingEntity).then(function (entitySetName) {
+
+                    payload["regardingobjectid_" + regardingEntity + "@odata.bind"] =
+                        "/" + entitySetName + "(" + regardingId + ")";
+
+                    return { payload: payload, clearEnrollmentNavProp: clearEnrollmentNavProp };
+                });
+  
+            });
+        });
+    }
+
+    // =====================================================
+    // UP FLOW
+    // =====================================================
+
+    function buildUPPayload(fc, cfg) {
+
+        var payload = {};
+
+        return getUPData(fc).then(function (data) {
+
+            if (!data.isValid) {
+                throw new Error("Please select Audience and Activity Category in the UP Activity section.");
+            }
+
+            var commType = commTypeFor(cfg, "UP", data);
+
+            if (commType === null) {
+                throw new Error("Communication Type could not be determined for UP Activity.");
+            }
+
+            var audience = toOptionValue(data.audience);
+            var category = toOptionValue(data.activityCategory);
+
+            if (audience === null || category === null) {
+                throw new Error("Audience or Activity Category has an invalid value.");
+            }
+
+            var ownerAttr = fc.getAttribute("ownerid");
+            var owner = ownerAttr ? ownerAttr.getValue() : null;
+
+            if (!owner || !owner[0]) {
+                throw new Error("Owner is empty. UP Activity requires an Owner.");
+            }
+
+            var picked = pickAnyRegarding(fc, cfg);
+
+            if (!picked) {
+                throw new Error("Please add a recipient (or a Regarding). UP Activity requires a Regarding record.");
+            }
+
+            var regardingRef = picked.ref;
+
+            logInfo("UP Regarding source: " + picked.source, regardingRef);
+
+            payload.description = getBodyText(fc, cfg);
+            payload[UP.commType] = commType;
+            payload[UP.audience] = audience;
+            payload[UP.category] = category;
+
+            if (data.saveActivityAsCompleted !== null && data.saveActivityAsCompleted !== undefined) {
+                payload[UP.completed] = data.saveActivityAsCompleted;
+            }
+
+            if (data.statusReason !== null && data.statusReason !== undefined) {
+                payload[UP.statusReason] = data.statusReason;
+            }
+
+            var ownerSet = owner[0].entityType === "team" ? "teams" : "systemusers";
+            payload["ownerid@odata.bind"] = "/" + ownerSet + "(" + stripBraces(owner[0].id) + ")";
+
+            var regardingId = stripBraces(regardingRef.id);
+            var regardingEntity = regardingRef.entityType;
+
+            if (!regardingId || !regardingEntity) {
+                throw new Error("Regarding lookup contains incomplete information.");
+            }
+
+            return getEntitySetName(regardingEntity).then(function (setName) {
+
+                return {
+                    payload: payload,
+                    regardingEntity: regardingEntity,
+                    regardingBindValue: "/" + setName + "(" + regardingId + ")"
+                };
+            });
+        });
+    }
+
+    function withRegarding(built, template) {
+
+        var body = {};
+
+        Object.keys(built.payload).forEach(function (k) { body[k] = built.payload[k]; });
+
+        body[template.replace("{entity}", built.regardingEntity)] = built.regardingBindValue;
+
+        return body;
+    }
+
+    function saveUPRecord(cfg, built, sourceId, upInfo) {
+
+        var query =
+            "?$select=activityid" +
+            "&$filter=" + upInfo.valueProp + " eq " + sourceId +
+            "&$orderby=createdon desc&$top=1";
+
+        return Xrm.WebApi.retrieveMultipleRecords(UP.entity, query).then(function (res) {
+
+            var foundId = res.entities.length ? stripBraces(res.entities[0].activityid) : null;
+            var existingId = foundId || upActivityId;
+
+            function attempt(template) {
+
+                var body = withRegarding(built, template);
+
+                body[upInfo.nav + "@odata.bind"] = "/" + cfg.entitySet + "(" + sourceId + ")";
+
+                logInfo("Final UP Activity payload:", body);
+
+                if (existingId) {
+                    return Xrm.WebApi.updateRecord(UP.entity, existingId, body).then(function () {
+                        upActivityId = existingId;
+                        logInfo("UP Activity updated.", { upActivityId: upActivityId });
+                        return upActivityId;
+                    });
+                }
+
+                return Xrm.WebApi.createRecord(UP.entity, body).then(function (result) {
+                    upActivityId = stripBraces(result.id);
+                    logInfo("UP Activity created.", { upActivityId: upActivityId });
+                    return upActivityId;
+                });
+            }
+
+            return attempt(UP.regardingNavPrimary).catch(function (err) {
+
+                logError("UP Activity save error details:", {
+                    message: err && err.message,
+                    code: err && err.code,
+                    raw: err
+                });
+
+                var msg = (err && err.message) ? err.message.toLowerCase() : "";
+
+                var navProblem = msg.indexOf("undeclared property") !== -1 ||
+                                 msg.indexOf("regardingobjectid_") !== -1;
+
+                if (!navProblem) {
+                    throw err;
+                }
+
+                logInfo("Primary Regarding binding failed. Trying alternate name.");
+
+                return attempt(UP.regardingNavAlternate);
+            });
+        });
+    }
+
+    function processUPActivity(fc, cfg, sourceId) {
+
+        logInfo("UP selected. Building payload.");
+
+        return Promise.all([
+            buildUPPayload(fc, cfg),
+            getDeptToSourceInfo(cfg, "UP")
+        ]).then(function (r) {
+
+            return saveUPRecord(cfg, r[0], sourceId, r[1]);
+
+        }).then(function (upId) {
+
+            return ensureSourceLink(cfg, sourceId, UP.entity, upId).catch(function (err) {
+                throw new Error(
+                    "UP Activity was saved, but the source link could not be set: " +
+                    (err && err.message ? err.message : err)
+                );
+            });
+
+        }).then(function () {
+            return true;
+        });
+    }
+
+    // =====================================================
+    // ON LOAD
+    // =====================================================
+
+    function onLoad(executionContext) {
+
+        if (!executionContext || typeof executionContext.getFormContext !== "function") {
+            console.error("[ECPI Activity] onLoad received no execution context. " +
+                "Enable 'Pass execution context as first parameter' in the form event settings.");
+            return;
+        }
+
+        var fc = executionContext.getFormContext();
+        var cfg = getSourceConfig(fc);
+
+        logInfo("Form loaded.", {
+            table: fc.data.entity.getEntityName(),
+            formType: fc.ui.getFormType(),
+            entityId: fc.data.entity.getId()
+        });
+
+        if (!cfg) {
+            return;
+        }
+
+        // Register Email To OnChange event for CS Enrollment refresh
+
+        var toAttribute = fc.getAttribute("to");
+
+        if (toAttribute) {
+
+            if (toChangeHandler) {
+                toAttribute.removeOnChange(toChangeHandler);
+            }
+
+            toChangeHandler = function () {
+
+                var currentTo = toAttribute.getValue();
+
+                logInfo("Email To field OnChange triggered.", currentTo);
+
+                logInfo("Refreshing CS Enrollment using updated To recipients.");
+
+                refreshCSEnrollmentFromTo(fc);
+
+            };
+
+            toAttribute.addOnChange(toChangeHandler);
+
+            logInfo("Email To OnChange handler registered successfully.");
+
+        } else {
+
+            logError("Email To attribute was not found on this form.");
+
+        }
+
+        upActivityId = null;
+
+        fc.data.entity.removeOnPostSave(onPostSave);
+        fc.data.entity.addOnPostSave(onPostSave);
+
+        logInfo("OnPostSave handler registered.");
+
+        Object.keys(CONTROLS).forEach(function (key) {
+
+            var controlName = CONTROLS[key];
+
+            getWindow(fc, controlName).then(function (win) {
+
+                controlWindows[key] = win;
+
+                if (typeof win.setHostFormContext === "function") {
+                    win.setHostFormContext(fc);
+                    logInfo("Parent form context passed to web resource.", controlName);
+                } else {
+                    logInfo("setHostFormContext() not found.", controlName);
+                }
+
+            }).catch(function (err) {
+                logError("Could not initialize web resource: " + controlName, err);
+            });
+        });
+
+        getRegardingMap(UP.entity).catch(function (err) {
+            logError("Could not preload UP Regarding types.", err);
+        });
+
+        if (fc.ui.getFormType() !== 1) {
+
+            pendingSync = pendingSync.then(function () {
+                return hydrateCS(fc, cfg);
+            }).catch(function (err) {
+                logError("Could not restore CS Activity data.", err);
+            }).then(function () {
+                return hydrateUP(fc, cfg);
+            }).catch(function (err) {
+                logError("Could not restore UP Activity data.", err);
+            }).then(function () {
+                return hydrateSSC(fc, cfg);
+            }).catch(function (err) {
+                logError("Could not restore SSC Activity data.", err);
+            });
+        }
+    }
+
+    // =====================================================
+    // DEPARTMENT SYNC (used by OnPostSave and by the no-changes path)
+    // The spinner stays open until the sync finishes, success or failure.
+    // =====================================================
+
+    function syncDepartment(fc, cfg, sourceId) {
+
+        clearError(fc);
+
+        showBusy("Saving departmental activity...");
+
+        pendingSync = pendingSync.then(function () {
+
+            return getWindow(fc, CONTROLS.selection).then(function (selWin) {
+
+                if (typeof selWin.getSelectedActivity !== "function") {
+                    throw new Error("getSelectedActivity() not found in selection web resource.");
+                }
+
+                var selected = selWin.getSelectedActivity();
+
+                logField("Departmental Activity Selection HTML", "selectedActivity", selected);
+
+                if (selected === "CS") {
+                    return processCSActivity(fc, cfg, sourceId).then(function (ok) {
+                        return ok ? "CS Activity saved successfully." : null;
+                    });
+                }
+
+                if (selected === "UP") {
+                    return processUPActivity(fc, cfg, sourceId).then(function (ok) {
+                        return ok ? "UP Activity saved successfully." : null;
+                    });
+                }
+
+                if (selected === "SSC") {
+                    return processSSCActivity(fc, cfg, sourceId).then(function (ok) {
+                        return ok ? "SSC Activity saved successfully." : null;
+                    });
+                }
+
+                throw new Error(
+                    "No Departmental Activity is selected yet. " +
+                    "Please wait for it to load and save again."
+                );
+            });
+
+        }).then(function (successMessage) {
+
+            if (successMessage) {
+                fc.ui.setFormNotification(successMessage, "INFO", "ecpi_cs_activity_success");
+            }
+
+        }).catch(function (err) {
+
+            logError("Activity sync failed.", err);
+
+            showError(
+                fc,
+                "The record was saved, but the departmental activity was not saved: " +
+                (err && err.message ? err.message : err)
+            );
+
+        }).then(hideBusy);
+    }
+
+    // =====================================================
+    // POST SAVE
+    // =====================================================
+
+    function onPostSave(executionContext) {
+
+        var fc = executionContext.getFormContext();
+        var args = executionContext.getEventArgs();
+        var cfg = getSourceConfig(fc);
+
+        logInfo("PostSave event triggered.");
+
+        if (!cfg) {
+            return;
+        }
+
+        if (args && typeof args.getIsSaveSuccess === "function" && !args.getIsSaveSuccess()) {
+            logError("Save was unsuccessful.");
+            hideBusy();
+            return;
+        }
+
+        var sourceId = stripBraces(fc.data.entity.getId());
+
+        if (!sourceId) {
+            showError(fc, "The record was saved, but its ID could not be retrieved.");
+            hideBusy();
+            return;
+        }
+
+        syncDepartment(fc, cfg, sourceId);
+    }
+
+    // =====================================================
+    // ON SAVE (pre-save validation)
+    // Form-level message only: a field-level notification would leave the form
+    // marked invalid and block every later save.
+    // =====================================================
+
+    function onSave(executionContext) {
+
+        logInfo("OnSave event triggered.");
+
+        var fc = executionContext.getFormContext();
+        var args = executionContext.getEventArgs();
+        var cfg = getSourceConfig(fc);
+
+        if (!cfg) {
+            return;
+        }
+
+        fc.ui.clearFormNotification(VALIDATION_ID);
+
+        var result = validateBeforeSave(fc, cfg);
+
+        logInfo("Pre-save result.", {
+            source: cfg.entity,
+            label: result.label,
+            errorCount: result.errors.length,
+            isDirty: fc.data.entity.getIsDirty()
+        });
+
+        if (result.errors.length > 0) {
+
+            logError("Validation failed. Save blocked.", result.errors);
+
+            if (args && typeof args.preventDefault === "function") {
+                args.preventDefault();
+            }
+
+            var prefix = result.label ? result.label + " Activity: " : "";
+
+            fc.ui.setFormNotification(prefix + result.errors.join(" "), "ERROR", VALIDATION_ID);
+
+            return;
+        }
+
+        // Iframe-only changes do not make the form dirty, and Dynamics then cancels
+        // the save with "Cannot save due to no dirty changes". In that case skip the
+        // platform save and run the departmental sync directly.
+        if (result.label && !fc.data.entity.getIsDirty() && fc.ui.getFormType() !== 1) {
+
+            var sourceId = stripBraces(fc.data.entity.getId());
+
+            logInfo("Form has no changes. Cancelling the platform save and syncing directly.", {
+                sourceId: sourceId
+            });
+
+            if (args && typeof args.preventDefault === "function") {
+                args.preventDefault();
+            }
+
+            if (sourceId) {
+                syncDepartment(fc, cfg, sourceId);
+            }
+        }
+    }
+
+    // =====================================================
+    // PUBLIC METHODS
+    // =====================================================
+
+    return {
+        onLoad: onLoad,
+        onSave: onSave
+    };
+
+})();
+
+window.ECPI = window.ECPI || {};
+window.ECPI.EmailForm = ECPI.EmailForm;
