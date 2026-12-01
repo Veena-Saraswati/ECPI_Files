@@ -809,11 +809,6 @@
 
                 }
 
-                console.log(
-                    "Assignment Category options loaded successfully:",
-                    assignmentCategoryOptions
-                );
-
                 clearErrorMessageIfPresent();
 
             }
@@ -1105,15 +1100,6 @@
 
                 derivedCommunicationTypeValue = null;
 
-                console.log(
-                    "CS Activity - Hosting entity logical name:",
-                    entityName
-                );
-
-                console.log(
-                    "CS Activity - Communication Type options:"
-                );
-
                 console.table(communicationTypeOptions);
 
                 if (!entityName) {
@@ -1138,15 +1124,6 @@
 
                         derivedCommunicationTypeValue =
                             overrideOption.value;
-
-                        console.log(
-                            "CS Activity - Derived Communication Type (override):",
-                            {
-                                parentTable: entityName,
-                                label: overrideOption.text,
-                                communicationTypeValue: derivedCommunicationTypeValue
-                            }
-                        );
 
                     }
                     else {
@@ -1193,15 +1170,6 @@
 
                                 derivedCommunicationTypeValue =
                                     matchedOption.value;
-
-                                console.log(
-                                    "CS Activity - Derived Communication Type (display name):",
-                                    {
-                                        parentTable: entityName,
-                                        displayName: entityDisplayName,
-                                        communicationTypeValue: derivedCommunicationTypeValue
-                                    }
-                                );
 
                             }
 
@@ -1607,11 +1575,6 @@
 
             window.setSelectedEnrollment(
                 data.enrollmentId || ""
-            );
-
-            console.log(
-                "CS Activity: saved values applied.",
-                window.getCSActivityData()
             );
 
         };
@@ -2264,7 +2227,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                 var toValue = toAttribute.getValue();
 
                 if (!Array.isArray(toValue) || toValue.length === 0) {
-                    console.log("Enrollment default: Email To field is empty.");
                     return null;
                 }
 
@@ -2280,23 +2242,12 @@ var toAttribute = formContext.getAttribute(recipientField);
                 });
 
                 if (!contactParty) {
-                    console.log(
-                        "Enrollment default: No Contact recipient found in Email To field."
-                    );
                     return null;
                 }
 
                 // STEP 3: Get Contact ID
 
                 var contactId = contactParty.id.replace(/[{}]/g, "");
-
-                console.log(
-                    "Enrollment default: First Contact from Email To:",
-                    {
-                        contactId: contactId,
-                        contactName: contactParty.name
-                    }
-                );
 
                 // STEP 4: Retrieve Contact Current Enrollment
 
@@ -2310,15 +2261,6 @@ var toAttribute = formContext.getAttribute(recipientField);
 
                 var currentEnrollmentId =
                     contactRecord._ecpi_currentenrollment_value || null;
-
-                console.log(
-                    "Enrollment default: Retrieved Contact Current Enrollment:",
-                    {
-                        contactId: contactId,
-                        contactName: contactParty.name,
-                        currentEnrollmentId: currentEnrollmentId
-                    }
-                );
 
                 return currentEnrollmentId;
 
@@ -2356,10 +2298,6 @@ var toAttribute = formContext.getAttribute(recipientField);
 
             try {
 
-                console.log(
-                    "Refreshing Enrollment from updated Email To field..."
-                );
-
                 // Get Current Enrollment from the latest To recipient.
                 var derivedEnrollmentId =
                     await deriveEnrollmentFromToContact();
@@ -2373,10 +2311,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                 if (!derivedEnrollmentId) {
 
                     enrollmentDropdown.value = "";
-
-                    console.log(
-                        "No Current Enrollment found. Enrollment selection cleared."
-                    );
 
                     return;
                 }
@@ -2440,14 +2374,6 @@ var toAttribute = formContext.getAttribute(recipientField);
 
                 // Select the latest Contact's Current Enrollment.
                 enrollmentDropdown.value = existingOption.value;
-
-                console.log(
-                    "Enrollment updated successfully:",
-                    {
-                        enrollmentId: enrollmentDropdown.value,
-                        enrollmentName: existingOption.text
-                    }
-                );
 
             }
             catch (error) {
@@ -2547,13 +2473,6 @@ var toAttribute = formContext.getAttribute(recipientField);
 
                 console.group("Enrollment table metadata");
 
-                console.log("Logical Name:", entityMetadata.LogicalName);
-                console.log("Entity Set Name:", enrollmentEntitySetName);
-                console.log("Primary ID:", enrollmentPrimaryId);
-                console.log("Primary Name Attribute:", enrollmentPrimaryName);
-
-                console.log("Enrollment Name Field: cmc_name");
-
                 console.groupEnd();
 
                 if (!enrollmentEntitySetName || !enrollmentPrimaryId) {
@@ -2603,11 +2522,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                 var relationshipData =
                     await relationshipResponse.json();
 
-                console.log(
-                    "Enrollment relationship metadata response:",
-                    relationshipData
-                );
-
                 if (
                     !relationshipData.value ||
                     relationshipData.value.length === 0
@@ -2623,16 +2537,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                 enrollmentNavigationProperty =
                     relationshipData.value[0]
                         .ReferencingEntityNavigationPropertyName;
-
-                console.log(
-                    "Enrollment Relationship:",
-                    relationshipData.value[0].SchemaName
-                );
-
-                console.log(
-                    "Enrollment Navigation Property:",
-                    enrollmentNavigationProperty
-                );
 
                 if (!enrollmentNavigationProperty) {
 
@@ -2652,31 +2556,11 @@ var toAttribute = formContext.getAttribute(recipientField);
                     ",cmc_name,cmcps_enrollmentnumber" +
                     "&$orderby=cmc_name asc";
 
-                console.log(
-                    "Enrollment records query:",
-                    query
-                );
-
                 var result =
                     await Xrm.WebApi.retrieveMultipleRecords(
                         "cmc_enrollment",
                         query
                     );
-
-                console.log(
-                    "Enrollment API Result:",
-                    result
-                );
-
-                console.log(
-                    "Enrollment Records:",
-                    result.entities
-                );
-
-                console.log(
-                    "Total Enrollment records retrieved:",
-                    result.entities ? result.entities.length : 0
-                );
 
                 if (!result.entities) {
 
@@ -2718,16 +2602,6 @@ var toAttribute = formContext.getAttribute(recipientField);
 
                     var enrollmentNumber =
                         record.cmcps_enrollmentnumber;
-
-                    console.log(
-                        "Individual Enrollment:",
-                        {
-                            id: enrollmentId,
-                            cmc_name: enrollmentName,
-                            enrollmentNumber: enrollmentNumber,
-                            record: record
-                        }
-                    );
 
                     var option =
                         document.createElement("option");
@@ -2781,11 +2655,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                     enrollmentDropdown.value =
                         String(pendingEnrollmentSelection);
 
-                    console.log(
-                        "Restored Enrollment selection:",
-                        pendingEnrollmentSelection
-                    );
-
                     pendingEnrollmentSelection = null;
 
                 } else {
@@ -2796,22 +2665,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                 }
 
                 enrollmentDropdown.disabled = true;
-
-                console.log(
-                    "Enrollment dropdown loaded successfully."
-                );
-
-                console.log(
-                    "Enrollment dropdown options:",
-                    Array.from(enrollmentDropdown.options).map(function (option) {
-
-                        return {
-                            value: option.value,
-                            text: option.text
-                        };
-
-                    })
-                );
 
                 clearErrorMessageIfPresent();
 
@@ -2913,11 +2766,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                     isEnrollmentLoaded
 
             };
-
-            console.log(
-                "CS Activity: Complete collected form data:",
-                activityData
-            );
 
             return activityData;
 

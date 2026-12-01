@@ -363,12 +363,7 @@
                 );
             }
 
-            console.log(
-                "Logged-in User ID:",
-                userId
-            );
-
-
+           
             // Step 2: Retrieve user's Department
             // User lookup logical name: cmc_departmentid
 
@@ -381,11 +376,7 @@
             var departmentId =
                 userRecord._cmc_departmentid_value;
 
-            console.log(
-                "User Department ID:",
-                departmentId
-            );
-
+            
             if (!departmentId) {
 
     console.warn(
@@ -413,11 +404,7 @@
 
             var activityTypeId =
                 departmentRecord._ecpi_departmentalactivitytype_value;
-
-            console.log(
-                "Departmental Activity Type ID:",
-                activityTypeId
-            );
+          
 
             if (!activityTypeId) {
 
@@ -563,11 +550,6 @@
 
                 showMessage("", false);
 
-                console.log(
-                    "Departmental Activities loaded successfully. Total:",
-                    dropdown.options.length - 1
-                );
-
 
                 // Step 4: Automatically select Activity Type
                 // based on logged-in user's Department
@@ -592,9 +574,7 @@
 
                     if (dropdown.value) {
 
-                        console.log(
-                            "A Departmental Activity has already been selected. Automatic selection skipped."
-                        );
+                      
 
                         return;
                     }
@@ -614,11 +594,6 @@
                     if (matchingOption) {
 
                         dropdown.value = matchingOption.value;
-
-                        console.log(
-                            "Automatically selected Activity:",
-                            matchingOption.text
-                        );
 
                         // Call existing selection functionality
                         activityChanged();

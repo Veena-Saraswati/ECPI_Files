@@ -314,7 +314,6 @@
 
             var label = typeof attribute.getText === "function" ? attribute.getText() : null;
 
-            console.log("SSC Activity - Communication Type:", { value: value, label: label });
         }
 
         function registerCommunicationTypeChange() {
@@ -467,12 +466,6 @@
 
             var entityLogicalName = getHostingEntityName();
 
-            console.log("SSC Activity - Hosting entity logical name:", entityLogicalName);
-
-            // Log every available option so the labels and values are visible
-            console.log("SSC Activity - Communication Type options:");
-            console.table(communicationTypeOptions);
-
             if (!entityLogicalName) {
                 return Promise.resolve(null);
             }
@@ -487,12 +480,6 @@
                 if (overrideOption) {
 
                     derivedCommunicationType = Number(overrideOption.value);
-
-                    console.log("SSC Activity - Derived Communication Type (override):", {
-                        hostingEntity: entityLogicalName,
-                        label: overrideOption.text,
-                        value: derivedCommunicationType
-                    });
 
                     return Promise.resolve(derivedCommunicationType);
                 }
@@ -526,12 +513,6 @@
                 }
 
                 derivedCommunicationType = Number(matchingOption.value);
-
-                console.log("SSC Activity - Derived Communication Type (display name):", {
-                    hostingEntity: entityLogicalName,
-                    displayName: displayName,
-                    value: derivedCommunicationType
-                });
 
                 return derivedCommunicationType;
             });

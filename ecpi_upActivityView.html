@@ -1385,13 +1385,8 @@
 
             var entityLogicalName = getParentEntityName();
 
-            console.log(
-                "UP Activity - Hosting entity logical name:",
-                entityLogicalName
-            );
-
             // Log every available option so labels and values are visible
-            console.log("UP Activity - Communication Type options:");
+           
             console.table(communicationTypeOptions);
 
             if (!entityLogicalName) {
@@ -1412,15 +1407,7 @@
                     derivedCommunicationType =
                         Number(overrideOption.value);
 
-                    console.log(
-                        "UP Activity - Derived Communication Type (override):",
-                        {
-                            hostingEntity: entityLogicalName,
-                            label: overrideOption.text,
-                            value: derivedCommunicationType
-                        }
-                    );
-
+                  
                     return Promise.resolve(derivedCommunicationType);
                 }
 
@@ -1464,15 +1451,7 @@
 
                     derivedCommunicationType = Number(matchingOption.value);
 
-                    console.log(
-                        "UP Activity - Derived Communication Type (display name):",
-                        {
-                            hostingEntity: entityLogicalName,
-                            displayName: displayName,
-                            value: derivedCommunicationType
-                        }
-                    );
-
+                   
                     return derivedCommunicationType;
 
                 });
