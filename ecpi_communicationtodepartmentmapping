@@ -743,22 +743,16 @@ ECPI.EmailForm = (function () {
 
                 logInfo("Restoring saved CS Activity data.", csData);
 
-                return Promise.all([
-                    waitForCSReady(fc),
-                    getWindow(fc, CONTROLS.selection)
-                ]).then(function (wins) {
+                return waitForCSReady(fc).then(function (csWin) {
 
-                    if (typeof wins[0].setCSActivityData === "function") {
-                        wins[0].setCSActivityData(csData);
+                    // Note: the dropdown web resource auto-selects its value based on
+                    // the logged-in user's Department and does not expose/need a
+                    // setSelectedActivity() setter, so we only restore the CS data here.
+                    if (typeof csWin.setCSActivityData === "function") {
+                        csWin.setCSActivityData(csData);
                         logInfo("CS Activity view restored.");
                     } else {
                         logError("setCSActivityData() not found in CS Activity HTML.");
-                    }
-
-                    if (typeof wins[1].setSelectedActivity === "function") {
-                        wins[1].setSelectedActivity("CS");
-                    } else {
-                        logError("setSelectedActivity() not found in dropdown HTML.");
                     }
                 });
             });
@@ -801,20 +795,15 @@ ECPI.EmailForm = (function () {
 
                 logInfo("Restoring saved UP Activity data.", data);
 
-                return Promise.all([
-                    getWindow(fc, CONTROLS.UP),
-                    getWindow(fc, CONTROLS.selection)
-                ]).then(function (wins) {
+                return getWindow(fc, CONTROLS.UP).then(function (upWin) {
 
-                    if (typeof wins[0].setUPActivityData === "function") {
-                        wins[0].setUPActivityData(data);
+                    // Note: the dropdown web resource auto-selects its value based on
+                    // the logged-in user's Department, so no setSelectedActivity() call is needed here.
+                    if (typeof upWin.setUPActivityData === "function") {
+                        upWin.setUPActivityData(data);
                         logInfo("UP Activity view restored.");
                     } else {
                         logError("setUPActivityData() not found in UP Activity HTML.");
-                    }
-
-                    if (typeof wins[1].setSelectedActivity === "function") {
-                        wins[1].setSelectedActivity("UP");
                     }
                 });
             });
@@ -840,18 +829,14 @@ ECPI.EmailForm = (function () {
 
             return Xrm.WebApi.retrieveRecord(SSC.entity, sscId, "?$select=" + select).then(function (row) {
 
-                return Promise.all([
-                    getWindow(fc, CONTROLS.SSC),
-                    getWindow(fc, CONTROLS.selection)
-                ]).then(function (wins) {
+                return getWindow(fc, CONTROLS.SSC).then(function (sscWin) {
 
-                    if (typeof wins[0].setSSCActivityData !== "function") {
+                    if (typeof sscWin.setSSCActivityData !== "function") {
                         throw new Error("setSSCActivityData() not found in SSC Activity HTML.");
                     }
 
-                    if (typeof wins[1].setSelectedActivity === "function") {
-                        wins[1].setSelectedActivity("SSC");
-                    }
+                    // Note: the dropdown web resource auto-selects its value based on
+                    // the logged-in user's Department, so no setSelectedActivity() call is needed here.
 
                     var data = {
                         audience: row[SSC.audience],
@@ -863,7 +848,7 @@ ECPI.EmailForm = (function () {
 
                     logInfo("Restoring saved SSC Activity data.", data);
 
-                    wins[0].setSSCActivityData(data);
+                    sscWin.setSSCActivityData(data);
                 });
             });
         });
