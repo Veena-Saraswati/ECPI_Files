@@ -399,10 +399,494 @@
                 "?$select=_ecpi_departmentalactivitytype_value"
             );
 
-            var activityTypeId =
+         var activityTypeId =
                 departmentRecord._ecpi_departmentalactivitytype_value;
           
 
             if (!activityTypeId) {
 
                 console.warn(
+                    "No Departmental Activity Type is mapped to this Department."
+                );
+
+                return null;
+            }
+
+            return normalizeGuid(activityTypeId);
+        }
+
+
+        // Load all Departmental Activity Types
+        async function loadActivities() {
+
+            if (isLoadingActivities) {
+                return;
+            }
+
+            isLoadingActivities = true;
+
+            var dropdown = document.getElementById("activity");
+
+            var retryButton =
+                document.getElementById("retryButton");
+
+            retryButton.style.display = "none";
+
+            if (!dropdown) {
+
+                console.error(
+                    "Departmental Activity dropdown was not found."
+                );
+
+                isLoadingActivities = false;
+
+                return;
+            }
+
+            dropdown.disabled = true;
+
+            dropdown.innerHTML =
+                '<option value="">Loading Activities...</option>';
+
+            showMessage("Loading Departmental Activities...", false);
+
+            try {
+
+                var Xrm = await getXrmWithRetry(
+                    CONFIG.xrmRetryAttempts,
+                    CONFIG.xrmRetryDelayMs
+                );
+
+                // Original activity type retrieval logic
+                var result = await Xrm.WebApi.retrieveMultipleRecords(
+                    "ecpi_departmentalactivitytype",
+                    "?$select=ecpi_departmentalactivitytypeid,ecpi_name&$orderby=ecpi_name asc"
+                );
+
+                dropdown.innerHTML =
+                    '<option value="">Select Departmental Activity</option>';
+
+                if (!result || !Array.isArray(result.entities)) {
+
+                    throw new Error(
+                        "Invalid response received while loading Departmental Activities."
+                    );
+                }
+
+                if (result.entities.length === 0) {
+
+                    dropdown.innerHTML =
+                        '<option value="">No Activities Found</option>';
+
+                    dropdown.disabled = true;
+
+                    console.warn(
+                        "No Departmental Activity Type records were found."
+                    );
+
+                    showMessage(
+                        "No Departmental Activity options were found.",
+                        false
+                    );
+
+                    return;
+                }
+
+
+                // Populate dropdown
+                result.entities.forEach(function (record) {
+
+                    if (
+                        !record.ecpi_departmentalactivitytypeid ||
+                        !record.ecpi_name
+                    ) {
+
+                        console.warn(
+                            "Skipping an Activity Type record with missing ID or name.",
+                            record
+                        );
+
+                        return;
+                    }
+
+                    var option = document.createElement("option");
+
+                    option.value = normalizeGuid(
+                        record.ecpi_departmentalactivitytypeid
+                    );
+
+                    option.text = record.ecpi_name;
+
+                    option.setAttribute(
+                        "data-name",
+                        record.ecpi_name
+                    );
+
+                    dropdown.appendChild(option);
+
+                });
+
+
+                if (dropdown.options.length <= 1) {
+
+                    dropdown.innerHTML =
+                        '<option value="">No Activities Found</option>';
+
+                    dropdown.disabled = true;
+
+                    showMessage(
+                        "No Departmental Activity options were found.",
+                        false
+                    );
+
+                    return;
+                }
+
+                // Enable dropdown after successful loading
+                dropdown.disabled = true;
+
+                showMessage("", false);
+
+                console.log(
+                    "Departmental Activities loaded successfully. Total:",
+                    dropdown.options.length - 1
+                );
+
+
+                // Step 4: Automatically select Activity Type
+                // based on logged-in user's Department
+
+                try {
+
+                    var activityTypeId =
+                        await getUserActivityTypeId();
+
+                    if (!activityTypeId) {
+
+                        console.warn(
+                            "Automatic selection skipped. User Department or Activity Type mapping is missing."
+                        );
+
+                        return;
+                    }
+
+
+                    // Do not override a selection made manually
+                    // while the user mapping request was running
+
+                    if (dropdown.value) {
+
+                        console.log(
+                            "A Departmental Activity has already been selected. Automatic selection skipped."
+                        );
+
+                        return;
+                    }
+
+
+                    // Find matching Activity Type in dropdown
+                    var matchingOption = Array.from(
+                        dropdown.options
+                    ).find(function (option) {
+
+                        return normalizeGuid(option.value) ===
+                            activityTypeId;
+
+                    });
+
+
+                    if (matchingOption) {
+
+                        dropdown.value = matchingOption.value;
+
+                        console.log(
+                            "Automatically selected Activity:",
+                            matchingOption.text
+                        );
+
+                        // Call existing selection functionality
+                        activityChanged();
+
+                    } else {
+
+                        console.warn(
+                            "The user's Departmental Activity Type was not found in the loaded dropdown.",
+                            activityTypeId
+                        );
+
+                    }
+
+                } catch (selectionError) {
+
+                    // Automatic selection error must not
+                    // disable the successfully loaded dropdown
+
+                    logWebApiError(
+                        "Error loading or selecting Departmental Activity Type:",
+                        selectionError
+                    );
+
+                    console.warn(
+                        "The dropdown is available for manual selection."
+                    );
+                }
+
+            } catch (error) {
+
+                // Handle actual dropdown loading failures
+
+                logWebApiError(
+                    "Error loading Departmental Activities:",
+                    error
+                );
+
+                dropdown.innerHTML =
+                    '<option value="">Error Loading Activities</option>';
+
+                dropdown.disabled = true;
+
+                retryButton.style.display = "inline-block";
+
+                showMessage(
+                    "Unable to load Departmental Activities: " +
+                    (error && error.message ? error.message : "Unknown error"),
+                    true
+                );
+
+            } finally {
+
+                isLoadingActivities = false;
+
+            }
+        }
+
+
+        // Existing activity selection functionality
+        function activityChanged() {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown) {
+                console.error(
+                    "Departmental Activity dropdown was not found."
+                );
+                return;
+            }
+
+            var selectedOption =
+                dropdown.options[dropdown.selectedIndex];
+
+            if (!selectedOption || !selectedOption.value) {
+
+                hideAllActivityViews();
+
+                return;
+            }
+
+            var activityName = selectedOption
+                .getAttribute("data-name");
+
+            if (!activityName) {
+
+                hideAllActivityViews();
+
+                return;
+            }
+
+            activityName = activityName.toLowerCase().trim();
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                if (!formContext) {
+
+                    throw new Error(
+                        "Email form context is not available."
+                    );
+                }
+
+                // Hide all activity views first
+                hideAllActivityViews();
+
+
+                // Show corresponding activity view
+                var controlName = null;
+
+                if (activityName === "cs activity") {
+
+                    controlName = "WebResource_CSActivityView";
+
+                } else if (activityName === "up activity") {
+
+                    controlName = "WebResource_UPActivityView";
+
+                } else if (activityName === "ssc activity") {
+
+                    controlName = "WebResource_SSCActivityView";
+
+                }else if (activityName === "financial aid activity") {
+
+                    controlName = "WebResource_FinancialAidView";
+
+                }
+
+                if (controlName) {
+
+                    var control = formContext.getControl(controlName);
+
+                    if (control) {
+
+                        control.setVisible(true);
+
+                    } else {
+
+                        console.warn(
+                            "Activity web resource control was not found:",
+                            controlName
+                        );
+
+                    }
+                }
+
+            } catch (error) {
+
+                logWebApiError(
+                    "Error changing Departmental Activity view:",
+                    error
+                );
+
+                showMessage(
+                    "Unable to switch Activity view: " +
+                    (error && error.message ? error.message : "Unknown error"),
+                    true
+                );
+            }
+        }
+
+
+        // Existing function to hide all activity views
+        function hideAllActivityViews() {
+
+            try {
+
+                var formContext = getHostFormContext();
+
+                if (!formContext) {
+                    return;
+                }
+
+                var controlNames = [
+                    "WebResource_CSActivityView",
+                    "WebResource_UPActivityView",
+                    "WebResource_SSCActivityView",
+					"WebResource_FinancialAidView"
+                ];
+
+                controlNames.forEach(function (controlName) {
+
+                    var control = formContext.getControl(controlName);
+
+                    if (control) {
+
+                        control.setVisible(false);
+
+                    }
+
+                });
+
+            } catch (error) {
+
+                logWebApiError(
+                    "Error hiding Departmental Activity views:",
+                    error
+                );
+            }
+        }
+
+
+        // Existing function to get selected Activity
+        window.getSelectedActivity = function () {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown || dropdown.selectedIndex < 0) {
+                return null;
+            }
+
+            var selectedOption =
+                dropdown.options[dropdown.selectedIndex];
+
+            if (!selectedOption) {
+                return null;
+            }
+
+            var activityName = selectedOption
+                .getAttribute("data-name");
+
+            if (!activityName) {
+                return null;
+            }
+
+            activityName = activityName.toLowerCase().trim();
+
+            if (activityName === "cs activity") {
+                return "CS";
+            }
+
+            if (activityName === "up activity") {
+                return "UP";
+            }
+
+            if (activityName === "ssc activity") {
+                return "SSC";
+            }
+			
+			if (activityName === "financial aid activity") {
+                return "Financial Aid";
+}
+
+            return null;
+        };
+
+
+        // Existing function to get selected Activity Type ID
+        window.getSelectedActivityId = function () {
+
+            var dropdown = document.getElementById("activity");
+
+            if (!dropdown) {
+                return null;
+            }
+
+            return dropdown.value || null;
+        };
+
+
+        // =====================================================
+        // INITIALIZE
+        // =====================================================
+
+        function initializeDepartmentalActivitySelection() {
+
+            if (departmentalActivityInitialized) {
+                return;
+            }
+
+            departmentalActivityInitialized = true;
+
+            hideAllActivityViews();
+
+            loadActivities();
+        }
+
+        initializeDepartmentalActivitySelection();
+
+        window.onload = function () {
+            initializeDepartmentalActivitySelection();
+        };
+
+    </script>
+
+</body>
+</html>
