@@ -2430,33 +2430,84 @@ var toAttribute = formContext.getAttribute(recipientField);
                 };
 
 
-                // STEP 1: Retrieve Enrollment table metadata
+                // STEP 1 and STEP 2 do not depend on each other, so they
+                // are fetched in parallel to shorten the overall load time.
+                // Behavior, responses, and error messages are unchanged -
+                // only the timing of these two independent calls is different.
 
-                var entityUrl =
-                    clientUrl +
-                    "/api/data/v9.2/EntityDefinitions" +
-                    "(LogicalName='cmc_enrollment')" +
-                    "?$select=EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute";
+                function fetchEnrollmentEntityMetadata() {
 
-                var entityResponse = await fetch(entityUrl, {
-                    method: "GET",
-                    headers: headers,
-                    credentials: "same-origin"
-                });
+                    var entityUrl =
+                        clientUrl +
+                        "/api/data/v9.2/EntityDefinitions" +
+                        "(LogicalName='cmc_enrollment')" +
+                        "?$select=EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute";
 
-                if (!entityResponse.ok) {
+                    return fetch(entityUrl, {
+                        method: "GET",
+                        headers: headers,
+                        credentials: "same-origin"
+                    }).then(async function (entityResponse) {
 
-                    var entityError = await entityResponse.json();
+                        if (!entityResponse.ok) {
 
-                    throw new Error(
-                        entityError.error
-                            ? entityError.error.message
-                            : "Unable to retrieve Enrollment table metadata."
-                    );
+                            var entityError = await entityResponse.json();
 
+                            throw new Error(
+                                entityError.error
+                                    ? entityError.error.message
+                                    : "Unable to retrieve Enrollment table metadata."
+                            );
+
+                        }
+
+                        return entityResponse.json();
+                    });
                 }
 
-                var entityMetadata = await entityResponse.json();
+                function fetchEnrollmentRelationshipMetadata() {
+
+                    var relationshipUrl =
+                        clientUrl +
+                        "/api/data/v9.2/RelationshipDefinitions/" +
+                        "Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata" +
+                        "?$select=SchemaName,ReferencingEntity," +
+                        "ReferencingAttribute,ReferencedEntity," +
+                        "ReferencingEntityNavigationPropertyName" +
+                        "&$filter=ReferencingEntity eq 'ecpi_sisactivity'" +
+                        " and ReferencingAttribute eq 'ecpi_enrollment'" +
+                        " and ReferencedEntity eq 'cmc_enrollment'";
+
+                    return fetch(relationshipUrl, {
+                        method: "GET",
+                        headers: headers,
+                        credentials: "same-origin"
+                    }).then(async function (relationshipResponse) {
+
+                        if (!relationshipResponse.ok) {
+
+                            var relationshipError =
+                                await relationshipResponse.json();
+
+                            throw new Error(
+                                relationshipError.error
+                                    ? relationshipError.error.message
+                                    : "Unable to retrieve Enrollment relationship."
+                            );
+
+                        }
+
+                        return relationshipResponse.json();
+                    });
+                }
+
+                var metadataResults = await Promise.all([
+                    fetchEnrollmentEntityMetadata(),
+                    fetchEnrollmentRelationshipMetadata()
+                ]);
+
+                var entityMetadata = metadataResults[0];
+                var relationshipData = metadataResults[1];
 
                 enrollmentEntitySetName =
                     entityMetadata.EntitySetName;
@@ -2475,45 +2526,6 @@ var toAttribute = formContext.getAttribute(recipientField);
                     );
 
                 }
-
-
-                // STEP 2: Retrieve the lookup relationship
-
-                var relationshipUrl =
-                    clientUrl +
-                    "/api/data/v9.2/RelationshipDefinitions/" +
-                    "Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata" +
-                    "?$select=SchemaName,ReferencingEntity," +
-                    "ReferencingAttribute,ReferencedEntity," +
-                    "ReferencingEntityNavigationPropertyName" +
-                    "&$filter=ReferencingEntity eq 'ecpi_sisactivity'" +
-                    " and ReferencingAttribute eq 'ecpi_enrollment'" +
-                    " and ReferencedEntity eq 'cmc_enrollment'";
-
-                var relationshipResponse = await fetch(
-                    relationshipUrl,
-                    {
-                        method: "GET",
-                        headers: headers,
-                        credentials: "same-origin"
-                    }
-                );
-
-                if (!relationshipResponse.ok) {
-
-                    var relationshipError =
-                        await relationshipResponse.json();
-
-                    throw new Error(
-                        relationshipError.error
-                            ? relationshipError.error.message
-                            : "Unable to retrieve Enrollment relationship."
-                    );
-
-                }
-
-                var relationshipData =
-                    await relationshipResponse.json();
 
                 if (
                     !relationshipData.value ||
