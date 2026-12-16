@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact Uploader</title>
+  <script>
+    window.CONTACT_UPLOADER_CONFIG = {
+      customApiName: 'ecpi_CreateSegmentFromUpload',
+      templateUrl: '',
+      demoMode: false,
+      openSegmentOnSuccess: true,
+      chunkSize: 25
+    };
+  </script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --blue-10: #eaf1fb;
+      --blue-500: #0047a9;
+      --blue-700: #002559;
+      --highlight-500: #00aaff;
+      --yellow-700: #ffc009;
+      --neutral-25: #fcfcfd;
+      --neutral-50: #f2f5f9;
+      --neutral-200: #e4e7ec;
+      --neutral-300: #d0d5dd;
+      --neutral-500: #667085;
+      --neutral-900: #101828;
+      --success-50: #ecfdf3;
+      --success-300: #75e0a7;
+      --success-500: #12b76a;
+      --error-50: #fef3f2;
+      --error-300: #fda29b;
+      --error-500: #f04438;
+      --shadow-card: 0 12px 32px rgba(0, 37, 89, 0.12);
+      --radius-card: 16px;
+      --radius-input: 8px;
+      --radius-dropzone: 10px;
+      --font-display: Inter, "Segoe UI", Arial, sans-serif;
+      --font-body: Sora, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(0, 170, 255, 0.1), transparent 28%),
+        linear-gradient(180deg, #f8fbfe 0%, var(--neutral-50) 100%);
+      color: var(--neutral-900);
+      font-family: var(--font-body);
+    }
+
+    button, input { font: inherit; }
+
+    .page-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 56px 24px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 880px;
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      background: #fff;
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .left-panel {
+      background:
+        radial-gradient(circle at top right, rgba(0, 170, 255, 0.18), transparent 30%),
+        linear-gradient(180deg, #053169 0%, var(--blue-700) 100%);
+      color: #fff;
+      padding: 40px 32px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .logo {
+      height: 28px;
+      width: auto;
+      object-fit: contain;
+      filter: brightness(0) invert(1);
+      margin-bottom: 32px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--highlight-500);
+    }
+
+    .hero-title {
+      margin: 0 0 24px;
+      font-family: var(--font-display);
+      font-size: 26px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      font-weight: 800;
+    }
+
+    .requirements {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-bottom: auto;
+    }
+
+    .requirement {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      margin-top: 2px;
+      color: currentColor;
+    }
+
+    .requirement p { margin: 0; }
+
+    .requirement-label {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .requirement-meta {
+      margin-top: 2px;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    .panel-footer {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .panel-footer p {
+      margin: 0 0 14px;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    .right-panel {
+      padding: 40px 40px 36px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
+
+    .section-title {
+      margin: 0 0 6px;
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .section-copy {
+      margin: 0 0 28px;
+      font-size: 13.5px;
+      color: var(--neutral-500);
+    }
+
+    .field-label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 13px 14px;
+      border: 1.5px solid var(--neutral-300);
+      border-radius: var(--radius-input);
+      font-size: 14.5px;
+      color: var(--neutral-900);
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+      margin-bottom: 24px;
+    }
+
+    .text-input::placeholder { color: #98a2b3; }
+
+    .text-input:focus {
+      outline: none;
+      border-color: var(--blue-500);
+      box-shadow: 0 0 0 3px rgba(0, 170, 255, 0.35);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--neutral-300);
+      border-radius: var(--radius-dropzone);
+      background: var(--neutral-25);
+      padding: 28px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 160ms ease, background 160ms ease, transform 120ms ease;
+      margin-bottom: 20px;
+    }
+
+    .dropzone:hover { transform: translateY(-1px); }
+
+    .dropzone.is-dragover {
+      border-color: var(--blue-500);
+      background: var(--blue-10);
+    }
+
+    .dropzone-icon-tile {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--blue-10);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      color: var(--blue-500);
+    }
+
+    .dropzone-title {
+      margin: 0 0 4px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .dropzone-copy {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--neutral-500);
+    }
+
+    .banner {
+      display: none;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      align-items: flex-start;
+      animation: fade-up 200ms ease;
+    }
+
+    .banner.is-visible { display: flex; }
+
+    .banner-error {
+      margin-bottom: 20px;
+      background: var(--error-50);
+      border: 1px solid var(--error-300);
+    }
+
+    .banner-success {
+      margin-top: 16px;
+      background: var(--success-50);
+      border: 1px solid var(--success-300);
+      animation-duration: 240ms;
+      align-items: center;
+    }
+
+    .banner-text {
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+
+    .banner-error .banner-icon { color: var(--error-500); }
+    .banner-success .banner-icon { color: var(--success-500); }
+
+    .form-actions { margin-top: auto; }
+
+    .button {
+      min-height: 42px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 16px;
+    }
+
+    .button:disabled { cursor: not-allowed; }
+
+    .button-ghost {
+      width: 100%;
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.35);
+      color: #fff;
+    }
+
+    .button-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.6);
+    }
+
+    .button-primary {
+      width: 100%;
+      min-height: 48px;
+      background: var(--blue-500);
+      color: #fff;
+    }
+
+    .button-primary:hover:enabled { background: var(--blue-700); }
+
+    .button-primary:disabled {
+      background: var(--neutral-200);
+      color: var(--neutral-500);
+    }
+
+    .spinner {
+      width: 17px;
+      height: 17px;
+      animation: spin 800ms linear infinite;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @keyframes fade-up {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 820px) {
+      .page-shell { padding: 24px 16px; }
+      .card { grid-template-columns: 1fr; }
+      .left-panel, .right-panel { padding: 32px 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="card" aria-labelledby="page-title">
+      <aside class="left-panel">
+        <img class="logo" src="data:image/png;base64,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" alt="ECPI University">
+        <p class="eyebrow">Segmentation Tool</p>
+        <h1 class="hero-title" id="page-title">Upload contacts, build a segment.</h1>
+
+        <div class="requirements" aria-label="File requirements">
+          <div class="requirement">
+            <span class="icon" style="color: var(--yellow-700);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="M3 7l9 6 9-6"></path>
+              </svg>
+            </span>
+            <div>
+              <p class="requirement-label">Column A: Email</p>
+              <p class="requirement-meta">Required</p>
+            </div>
+          </div>
+
+          <div class="requirement">
+            <span class="icon" style="color: var(--highlight-500);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M20 21a8 8 0 0 0-16 0"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </span>
+            <div>
+              <p class="requirement-label">Column B: First Name</p>
+              <p class="requirement-meta">Optional</p>
+            </div>
+          </div>
+
+          <div class="requirement">
+            <span class="icon" style="color: var(--highlight-500);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M20 21a8 8 0 0 0-16 0"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </span>
+            <div>
+              <p class="requirement-label">Column C: Last Name</p>
+              <p class="requirement-meta">Optional</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <p>Upload an `.xlsx` workbook with `Email`, `First Name`, and `Last Name` headers on the first row. Use the template below and keep the column names unchanged.</p>
+          <button class="button button-ghost" type="button" id="download-template">
+            <span class="icon" aria-hidden="true" style="margin-top: 0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3v12"></path>
+                <path d="M7 10l5 5 5-5"></path>
+                <path d="M5 21h14"></path>
+              </svg>
+            </span>
+            <span>Download Template</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="right-panel">
+        <h2 class="section-title">New segment</h2>
+        <p class="section-copy">Upload a contact list and we'll create the segment for you.</p>
+
+        <label class="field-label" for="segment-name">Segment name</label>
+        <input class="text-input" id="segment-name" type="text" placeholder="e.g. November Outreach List" autocomplete="off">
+
+        <label class="field-label" for="contact-file">Contact file</label>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-controls="contact-file" aria-describedby="dropzone-copy">
+          <div class="dropzone-icon-tile" id="dropzone-icon" aria-hidden="true"></div>
+          <p class="dropzone-title" id="file-label">No file selected</p>
+          <p class="dropzone-copy" id="dropzone-copy">Drag and drop, or click to browse - .xlsx only</p>
+          <input class="visually-hidden" id="contact-file" type="file" accept=".xlsx">
+        </div>
+
+        <div class="banner banner-error" id="error-banner" role="alert">
+          <span class="icon banner-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M12 8v4"></path>
+              <path d="M12 16h.01"></path>
+            </svg>
+          </span>
+          <span class="banner-text" id="error-text"></span>
+        </div>
+
+        <div class="form-actions">
+          <button class="button button-primary" id="submit-button" type="button">
+            <span id="submit-spinner" class="spinner" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 1 1-6.22-8.56"></path>
+              </svg>
+            </span>
+            <span id="submit-label">Upload and Create Segment</span>
+          </button>
+        </div>
+
+        <div class="banner banner-success" id="success-banner" role="status">
+          <span class="icon banner-icon" aria-hidden="true" style="margin-top: 0;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 6L9 17l-5-5"></path>
+            </svg>
+          </span>
+          <span class="banner-text" id="success-text"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const config = Object.assign(
+        {
+          customApiName: 'ecpi_CreateSegmentFromUpload',
+          templateUrl: '',
+          demoMode: false,
+          openSegmentOnSuccess: true,
+         chunkSize: 25
+        },
+        window.CONTACT_UPLOADER_CONFIG || {}
+      );
+      const state = {
+        segmentName: '',
+        file: null,
+        status: 'idle',
+        errorMessage: '',
+        isDragOver: false,
+        successMessage: ''
+      };
+
+      const segmentInput = document.getElementById('segment-name');
+      const fileInput = document.getElementById('contact-file');
+      const dropzone = document.getElementById('dropzone');
+      const dropzoneIcon = document.getElementById('dropzone-icon');
+      const fileLabel = document.getElementById('file-label');
+      const errorBanner = document.getElementById('error-banner');
+      const errorText = document.getElementById('error-text');
+      const successBanner = document.getElementById('success-banner');
+      const successText = document.getElementById('success-text');
+      const submitButton = document.getElementById('submit-button');
+      const submitLabel = document.getElementById('submit-label');
+      const submitSpinner = document.getElementById('submit-spinner');
+      const downloadButton = document.getElementById('download-template');
+
+      const icons = {
+        upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"></path><path d="M8 16l4-4 4 4"></path><path d="M12 12v9"></path></svg>',
+        spreadsheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h8"></path><path d="M8 9h2"></path></svg>'
+      };
+
+      function render() {
+        const isUploading = state.status === 'uploading';
+        fileLabel.textContent = state.file ? state.file.name : 'No file selected';
+        dropzone.classList.toggle('is-dragover', state.isDragOver);
+        dropzoneIcon.innerHTML = state.file ? icons.spreadsheet : icons.upload;
+        errorText.textContent = state.errorMessage;
+        errorBanner.classList.toggle('is-visible', state.status === 'error' && Boolean(state.errorMessage));
+        successText.textContent = state.successMessage || 'Segment "' + state.segmentName.trim() + '" created successfully.';
+        successBanner.classList.toggle('is-visible', state.status === 'success');
+        submitButton.disabled = isUploading;
+        submitLabel.textContent = isUploading ? 'Uploading...' : 'Upload and Create Segment';
+        submitSpinner.hidden = !isUploading;
+      }
+
+      function setState(patch) {
+        Object.assign(state, patch);
+        render();
+      }
+
+      function clearFileSelection() {
+        fileInput.value = '';
+        state.file = null;
+      }
+
+      function acceptFile(file) {
+        if (!file) {
+          return;
+        }
+
+        if (!file.name.toLowerCase().endsWith('.xlsx')) {
+          clearFileSelection();
+          setState({
+            status: 'error',
+            errorMessage: 'Please select a .xlsx file.',
+            isDragOver: false
+          });
+          return;
+        }
+
+        setState({
+          file: file,
+          status: 'idle',
+          errorMessage: '',
+          isDragOver: false,
+          successMessage: ''
+        });
+      }
+
+      function getXrm() {
+        return window.Xrm || (window.parent && window.parent.Xrm) || (window.top && window.top.Xrm) || null;
+      }
+
+      function normalizeHeader(value) {
+        return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      }
+
+      function getHeaderIndexMap(headerRow) {
+        const normalizedHeaders = headerRow.map(normalizeHeader);
+        const emailIndex = normalizedHeaders.indexOf('email');
+        const firstNameIndex = normalizedHeaders.indexOf('firstname');
+        const lastNameIndex = normalizedHeaders.indexOf('lastname');
+
+        if (emailIndex < 0) {
+          throw new Error('The workbook must include an "Email" column in the first row.');
+        }
+
+        return {
+          emailIndex: emailIndex,
+          firstNameIndex: firstNameIndex,
+          lastNameIndex: lastNameIndex
+        };
+      }
+
+      function getCell(row, index) {
+        if (index < 0 || index >= row.length) {
+          return '';
+        }
+
+        return String(row[index] || '').trim();
+      }
+
+      async function parseWorkbook(file) {
+        if (!window.XLSX) {
+          throw new Error('The spreadsheet parser is unavailable. Re-publish the web resource with the SheetJS library vendored locally if your environment blocks CDN scripts.');
+        }
+
+        const bytes = await file.arrayBuffer();
+        const workbook = window.XLSX.read(bytes, { type: 'array' });
+        const firstSheetName = workbook.SheetNames && workbook.SheetNames[0];
+
+        if (!firstSheetName) {
+          throw new Error('The workbook does not contain any sheets.');
+        }
+
+        const sheet = workbook.Sheets[firstSheetName];
+        const rows = window.XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          blankrows: false,
+          defval: ''
+        });
+
+        if (!rows.length) {
+          throw new Error('The workbook is empty.');
+        }
+
+        const headerMap = getHeaderIndexMap(rows[0]);
+        const deduped = {};
+        let rowCount = 0;
+
+        for (let i = 1; i < rows.length; i += 1) {
+          const row = rows[i];
+          const email = getCell(row, headerMap.emailIndex);
+
+          if (!email) {
+            continue;
+          }
+
+          rowCount += 1;
+          deduped[email.toLowerCase()] = {
+            email: email,
+            firstName: getCell(row, headerMap.firstNameIndex),
+            lastName: getCell(row, headerMap.lastNameIndex)
+          };
+        }
+
+        const contacts = Object.keys(deduped).map(function (key) {
+          return deduped[key];
+        });
+
+        if (!contacts.length) {
+          throw new Error('No contacts were found. Add at least one row with an Email value.');
+        }
+
+        return {
+          contacts: contacts,
+          originalRowCount: rowCount,
+          dedupedCount: contacts.length
+        };
+      }
+
+      async function parseExecuteResponse(response) {
+        if (typeof response.json === 'function') {
+          try {
+            return await response.json();
+          } catch (error) {
+          }
+        }
+
+        if (typeof response.text === 'function') {
+          const text = await response.text();
+          if (!text) {
+            return {};
+          }
+
+          try {
+            return JSON.parse(text);
+          } catch (error) {
+            return { message: text };
+          }
+        }
+
+        return {};
+      }
+
+      async function executeCustomApi(payload) {
+        if (config.demoMode) {
+          await new Promise(function (resolve) {
+            window.setTimeout(resolve, 800);
+          });
+
+          return {
+            message: 'Demo mode processed ' + payload.contacts.length + ' contact(s) for segment "' + payload.segmentName + '".',
+            createdCount: payload.contacts.length,
+            updatedCount: 0,
+            skippedCount: 0
+          };
+        }
+
+        const xrm = getXrm();
+
+        if (!xrm || !xrm.WebApi || !xrm.WebApi.online || typeof xrm.WebApi.online.execute !== 'function') {
+          throw new Error('This uploader must run inside Dynamics 365 as a web resource so it can call the Dataverse Custom API.');
+        }
+
+        const request = {
+          SegmentName: payload.segmentName,
+          ContactsJson: JSON.stringify(payload.contacts),
+          getMetadata: function () {
+            return {
+              boundParameter: null,
+              operationType: 0,
+              operationName: config.customApiName,
+              parameterTypes: {
+                SegmentName: {
+                  typeName: 'Edm.String',
+                  structuralProperty: 1
+                },
+                ContactsJson: {
+                  typeName: 'Edm.String',
+                  structuralProperty: 1
+                }
+              }
+            };
+          }
+        };
+
+        const response = await xrm.WebApi.online.execute(request);
+        const data = await parseExecuteResponse(response);
+
+        if (!response.ok) {
+          const message = data && typeof data.message === 'string' && data.message.trim()
+            ? data.message.trim()
+            : 'The Dataverse custom API call failed.';
+
+          throw new Error(message);
+        }
+
+        return data;
+      }
+async function uploadInChunks(segmentName, contacts) {
+  const size = config.chunkSize || 25;
+  const totals = { created: 0, updated: 0, skipped: 0, segmentUrl: '', lastMessage: '' };
+
+  for (let i = 0; i < contacts.length; i += size) {
+    const chunk = contacts.slice(i, i + size);
+    const done = Math.min(i + size, contacts.length);
+
+    submitLabel.textContent = 'Uploading ' + done + ' of ' + contacts.length + '...';
+
+    const result = await executeCustomApi({
+      segmentName: segmentName,
+      contacts: chunk
+    });
+
+    totals.created += Number(result.CreatedCount || result.createdCount || 0);
+    totals.updated += Number(result.UpdatedCount || result.updatedCount || 0);
+    totals.skipped += Number(result.SkippedCount || result.skippedCount || 0);
+    if (result.SegmentUrl || result.segmentUrl) {
+      totals.segmentUrl = result.SegmentUrl || result.segmentUrl;
+    }
+    if (result.Message || result.message) {
+      totals.lastMessage = result.Message || result.message;
+    }
+  }
+
+  return totals;
+}
+
+      async function handleSubmit() {
+        const trimmedName = state.segmentName.trim();
+
+        if (!trimmedName) {
+          setState({
+            status: 'error',
+            errorMessage: 'Please enter a segment name.'
+          });
+          return;
+        }
+
+        if (!state.file) {
+          setState({
+            status: 'error',
+            errorMessage: 'Please select an Excel file to upload.'
+          });
+          return;
+        }
+
+        setState({
+          segmentName: trimmedName,
+          status: 'uploading',
+          errorMessage: '',
+          successMessage: ''
+        });
+
+        try {
+const workbookData = await parseWorkbook(state.file);
+const totals = await uploadInChunks(trimmedName, workbookData.contacts);
+
+const summary = 'Segment "' + trimmedName + '": ' +
+  totals.created + ' created, ' +
+  totals.updated + ' updated, ' +
+  totals.skipped + ' skipped.';
+
+setState({
+  status: 'success',
+  errorMessage: '',
+  successMessage: summary
+});
+
+if (config.openSegmentOnSuccess && totals.segmentUrl) {
+  window.location.href = totals.segmentUrl;
+}
+          
+        } catch (error) {
+          setState({
+            status: 'error',
+            errorMessage: (error && error.message ? error.message : 'Upload failed.') +
+      ' Contacts already processed are saved. Re-upload the same file to finish.'
+          });
+        }
+      }
+
+      function downloadTemplate() {
+        if (config.templateUrl) {
+          window.location.href = config.templateUrl;
+          return;
+        }
+
+        if (window.XLSX) {
+          const workbook = window.XLSX.utils.book_new();
+          const worksheet = window.XLSX.utils.aoa_to_sheet([
+            ['Email', 'First Name', 'Last Name']
+          ]);
+          window.XLSX.utils.book_append_sheet(workbook, worksheet, 'Contacts');
+          window.XLSX.writeFile(workbook, 'contact-upload-template.xlsx');
+          return;
+        }
+
+        const csv = 'Email,First Name,Last Name\r\n';
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'contact-upload-template.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+
+      segmentInput.addEventListener('input', function (event) {
+        setState({ segmentName: event.target.value });
+      });
+
+      fileInput.addEventListener('change', function (event) {
+        acceptFile(event.target.files && event.target.files[0]);
+      });
+
+      dropzone.addEventListener('click', function () {
+        fileInput.click();
+      });
+
+      dropzone.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      dropzone.addEventListener('dragover', function (event) {
+        event.preventDefault();
+        if (state.status !== 'uploading') {
+          setState({ isDragOver: true });
+        }
+      });
+
+      dropzone.addEventListener('dragleave', function () {
+        setState({ isDragOver: false });
+      });
+
+      dropzone.addEventListener('drop', function (event) {
+        event.preventDefault();
+        acceptFile(event.dataTransfer.files && event.dataTransfer.files[0]);
+      });
+
+      submitButton.addEventListener('click', handleSubmit);
+      downloadButton.addEventListener('click', downloadTemplate);
+
+      render();
+    }());
+  </script>
+</body>
+</html>
