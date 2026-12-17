@@ -182,6 +182,23 @@
         // =====================================================
 
         var hostFormContext = null;
+        var hostXrm = null;
+
+        // Called by the host Email form with { formContext, Xrm }
+        window.setHostContext = function (ctx) {
+
+            if (!ctx) {
+                return;
+            }
+
+            if (ctx.formContext) {
+                hostFormContext = ctx.formContext;
+            }
+
+            if (ctx.Xrm) {
+                hostXrm = ctx.Xrm;
+            }
+        };
 
         window.setHostFormContext = function (formContext) {
 
@@ -200,20 +217,8 @@
 
         function tryGetXrmOnce() {
 
-            try {
-                if (window.parent && window.parent.Xrm) {
-                    return window.parent.Xrm;
-                }
-            } catch (e) {
-                console.warn("Parent Xrm unavailable.", e);
-            }
-
-            try {
-                if (window.top && window.top.Xrm) {
-                    return window.top.Xrm;
-                }
-            } catch (e) {
-                console.warn("Top Xrm unavailable.", e);
+            if (hostXrm) {
+                return hostXrm;
             }
 
             try {

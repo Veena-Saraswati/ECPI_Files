@@ -559,9 +559,8 @@
         });
       }
 
-      function getXrm() {
-        return window.Xrm || (window.parent && window.parent.Xrm) || (window.top && window.top.Xrm) || null;
-      }
+      // Dataverse web resources are served from the org origin, so the
+      // Web API is called on the same origin. No parent or top window access.
 
       function normalizeHeader(value) {
         return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -689,35 +688,21 @@
           };
         }
 
-        const xrm = getXrm();
+        const response = await fetch('/api/data/v9.2/' + config.customApiName, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json; charset=utf-8',
+            'OData-MaxVersion': '4.0',
+            'OData-Version': '4.0'
+          },
+          body: JSON.stringify({
+            SegmentName: payload.segmentName,
+            ContactsJson: JSON.stringify(payload.contacts)
+          })
+        });
 
-        if (!xrm || !xrm.WebApi || !xrm.WebApi.online || typeof xrm.WebApi.online.execute !== 'function') {
-          throw new Error('This uploader must run inside Dynamics 365 as a web resource so it can call the Dataverse Custom API.');
-        }
-
-        const request = {
-          SegmentName: payload.segmentName,
-          ContactsJson: JSON.stringify(payload.contacts),
-          getMetadata: function () {
-            return {
-              boundParameter: null,
-              operationType: 0,
-              operationName: config.customApiName,
-              parameterTypes: {
-                SegmentName: {
-                  typeName: 'Edm.String',
-                  structuralProperty: 1
-                },
-                ContactsJson: {
-                  typeName: 'Edm.String',
-                  structuralProperty: 1
-                }
-              }
-            };
-          }
-        };
-
-        const response = await xrm.WebApi.online.execute(request);
         const data = await parseExecuteResponse(response);
 
         if (!response.ok) {

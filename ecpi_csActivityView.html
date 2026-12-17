@@ -467,6 +467,23 @@
         // ============================================================
 
         var hostFormContext = null;
+        var hostXrm = null;
+
+        // Called by the host Email form with { formContext, Xrm }
+        window.setHostContext = function (ctx) {
+
+            if (!ctx) {
+                return;
+            }
+
+            if (ctx.formContext) {
+                hostFormContext = ctx.formContext;
+            }
+
+            if (ctx.Xrm) {
+                hostXrm = ctx.Xrm;
+            }
+        };
 
         window.setHostFormContext = function (formContext) {
 
@@ -483,37 +500,7 @@
 
         function getHostFormContext() {
 
-            if (hostFormContext) {
-                return hostFormContext;
-            }
-
-            try {
-
-                if (
-                    window.parent &&
-                    window.parent.Xrm &&
-                    window.parent.Xrm.Page
-                ) {
-
-                    console.warn(
-                        "CS Activity: falling back to deprecated Xrm.Page. " +
-                        "Update the host form to call " +
-                        "setHostFormContext(formContext) instead."
-                    );
-
-                    return window.parent.Xrm.Page;
-                }
-
-            } catch (error) {
-
-                console.warn(
-                    "Unable to access the deprecated Xrm.Page fallback.",
-                    error
-                );
-
-            }
-
-            return null;
+            return hostFormContext;
         }
 
 
@@ -523,8 +510,8 @@
 
         function tryGetXrm() {
 
-            if (window.parent && window.parent.Xrm) {
-                return window.parent.Xrm;
+            if (hostXrm) {
+                return hostXrm;
             }
 
             if (window.Xrm) {

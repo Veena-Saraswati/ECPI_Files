@@ -237,6 +237,26 @@ ECPI.EmailForm = (function () {
 
     // Synchronous lookup for OnSave: cached window first, then the iframe itself
     // Synchronous lookup for OnSave: live iframe window first, cache as fallback
+    // Passes { formContext, Xrm } to a web resource once its script has loaded
+    function passHostContextWithRetry(win, controlName, fc, attempt) {
+
+        if (typeof win.setHostContext === "function") {
+            win.setHostContext({ formContext: fc, Xrm: Xrm });
+            logInfo("Host context (formContext + Xrm) passed to web resource.", controlName);
+            return;
+        }
+
+        if (attempt >= 20) {
+            logError("setHostContext() never became available on " + controlName +
+                ". Check that the web resource script loaded without errors.");
+            return;
+        }
+
+        setTimeout(function () {
+            passHostContextWithRetry(win, controlName, fc, attempt + 1);
+        }, 250);
+    }
+
     function getWindowSync(fc, key) {
 
         try {
@@ -1534,6 +1554,8 @@ ECPI.EmailForm = (function () {
                 } else {
                     logInfo("setHostFormContext() not found.", controlName);
                 }
+
+                passHostContextWithRetry(win, controlName, fc, 0);
 
             }).catch(function (err) {
                 logError("Could not initialize web resource: " + controlName, err);
